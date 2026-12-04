@@ -1,0 +1,6 @@
+@import 'reset.css';
+@import 'variables.css';
+@import 'base-style.css';
+@import 'fonts.css';
+@import 'header/header.css';
+@import 'hero-card.css';

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Runa</title>
+    <link rel="icon" type="image/png" href="icon/logo.png" />
+    <link rel="stylesheet" href="css/index.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  </head>
+  <body>
+    <div class="container">
+      <header class="topbar">
+        <div class="logo">
+          <img class="icons" src="icon/logo.png" alt="Runa Logo" />
+          <span class="logo-text">Runa</span>
+        </div>
+        <div class="top-actions">
+          <button
+            class="queue-pill"
+            id="queueButton"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="queueDialog"
+          >
+            <span id="queueValue">—</span>
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+        </div>
+      </header>
+      <main class="main-container">
+        <section class="hero-card state-unknown" id="heroCard" aria-live="polite" hidden>
+          <div class="hero-orb" aria-hidden="true"></div>
+          <div class="hero-topline">
+            <span class="status-badge" id="statusBadge">
+              <i aria-hidden="true"></i>
+              <span id="statusText">—</span>
+            </span>
+            <span class="updated-label" id="updatedLabel">—</span>
+            <svg
+              class="refresh-icon"
+              id="refreshButton"
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              role="button"
+              tabindex="0"
+              aria-label="Оновити"
+              title="Оновити"
+            >
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+            </svg>
+          </div>
+          <p class="hero-caption" id="heroCaption"></p>
+          <h1 class="next-event" id="nextEvent">—</h1>
+          <div
+            class="countdown"
+            id="countdown"
+            aria-label="Час до наступного події"
+          >
+            --:--:--
+          </div>
+          <div
+            class="progress-track"
+            id="progressTrack"
+            role="progressbar"
+            aria-label="Прогрес поточного періоду"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-legend" id="progressLegend">
+            <span id="periodStart">—</span>
+            <span id="periodEnd">—</span>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog class="queue-dialog" id="queueDialog" aria-label="Оберіть чергу">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-heading">
+        <div>
+          <p class="eyebrow">ВАША ЧЕРГА</p>
+          <h2>Оберіть підчергу</h2>
+        </div>
+      </div>
+      <div class="queue-grid" id="queueGrid"></div>
+    </dialog>
+    <script src="js/header.js"></script>
+    <script src="js/hero-card.js"></script>
+  </body>
+</html>
