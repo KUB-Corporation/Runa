@@ -3,9 +3,8 @@ body {
   min-width: var(--min-app-width);
   min-height: 100vh;
   min-height: 100dvh;
-  overscroll-behavior: none;
+  overscroll-behavior-y: contain;
   overflow-x: clip;
-  overflow-y: auto;
   touch-action: pan-y;
   background-color: var(--bg-base);
   background-image: radial-gradient(

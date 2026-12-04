@@ -45,6 +45,9 @@ class MainActivity : Activity() {
     webView.settings.domStorageEnabled = true
     webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
     webView.settings.mediaPlaybackRequiresUserGesture = false
+    webView.settings.setSupportZoom(false)
+    webView.settings.builtInZoomControls = false
+    webView.settings.displayZoomControls = false
     webView.addJavascriptInterface(RunaNativeBridge(this), "RunaNative")
 
     RunaSyncWorker.ensureScheduled(this)

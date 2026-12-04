@@ -56,12 +56,6 @@ class RunaSyncWorker(
         val queue = RunaPrefs.selectedQueue(applicationContext)
         RunaNotifications.showScheduleChanged(applicationContext, queue)
       }
-      if (!manual) {
-        RunaNotifications.showStatus(
-          applicationContext,
-          RunaPrefs.selectedQueue(applicationContext)
-        )
-      }
 
       applicationContext.sendBroadcast(
         Intent(MainActivity.STATUS_UPDATED_ACTION).setPackage(applicationContext.packageName)
