@@ -44,8 +44,22 @@
 
   function getSelectedQueue() {
     try {
+      if (window.RunaNative?.getSelectedQueue) {
+        const nativeQueue = window.RunaNative.getSelectedQueue();
+        if (nativeQueue) return nativeQueue;
+      }
       return localStorage.getItem("selectedQueue")
         || localStorage.getItem("runa.queue");
+    } catch {
+      return null;
+    }
+  }
+
+  function getNativeStatus() {
+    try {
+      if (!window.RunaNative?.getStatusJson) return null;
+      const json = window.RunaNative.getStatusJson();
+      return json ? JSON.parse(json) : null;
     } catch {
       return null;
     }
@@ -213,6 +227,8 @@
   }
 
   function loadSavedSchedule() {
+    const nativeStatus = getNativeStatus();
+    if (nativeStatus) return nativeStatus;
     try {
       return JSON.parse(localStorage.getItem("runa.schedule.v1") || "null");
     } catch {
@@ -222,10 +238,86 @@
 
   function refreshSchedule() {
     showToast("Оновлення графіка");
+    if (window.RunaNative?.refreshStatus) {
+      window.RunaNative.refreshStatus();
+      return;
+    }
+    fetchStatus();
+  }
+
+  async function fetchStatus() {
+    const url = window.RUNA_CONFIG?.STATUS_URL;
+    if (!url) return;
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Status HTTP ${response.status}`);
+      const schedule = await response.json();
+      state.schedule = schedule;
+      try {
+        localStorage.setItem("runa.schedule.v1", JSON.stringify(schedule));
+      } catch {
+        // Storage is optional.
+      }
+      dispatchHeroStatus(schedule);
+      render();
+      showToast("Графік оновлено");
+    } catch {
+      showToast("Не вдалося оновити");
+    }
+  }
+
+  function dispatchHeroStatus(schedule) {
+    if (!state.queue) return;
+    const queues = schedule?.queues
+      || schedule?.today?.queues
+      || null;
+    const queue = queues?.[state.queue];
+    if (!queue) return;
+
+    const isOn = queue.isLightOn;
+    const status = isOn === true ? "on" : isOn === false ? "off" : "unknown";
+    const now = new Date();
+    const intervals = Array.isArray(queue.timeline) ? queue.timeline : [];
+    const parseTime = (value) => {
+      const match = /^(\d{1,2}):(\d{2})$/.exec(value || "");
+      if (!match) return null;
+      return Number(match[1]) * 60 + Number(match[2]);
+    };
+    const currentMinute = now.getHours() * 60 + now.getMinutes();
+    const current = intervals.find((item) => {
+      const start = parseTime(item.from);
+      const end = item.to === "24:00" ? 1440 : parseTime(item.to);
+      return start !== null && end !== null
+        && currentMinute >= start
+        && currentMinute < end;
+    });
+
+    window.dispatchEvent(new CustomEvent("runa:hero-update", {
+      detail: {
+        status,
+        statusText: status === "on" ? "Світло є" : status === "off" ? "Світла немає" : "Немає даних",
+        updatedText: schedule.updatedAt ? "Оновлено" : "",
+        caption: queue.currentPeriod
+          ? `${queue.currentPeriod.from} — ${queue.currentPeriod.to}`
+          : "",
+        eventText: queue.nextChangeAt ? `Наступна зміна ${queue.nextChangeAt}` : "Немає даних",
+        countdownTo: null,
+        periodStartAt: null,
+        periodEndAt: null,
+        periodStart: "",
+        periodEnd: ""
+      }
+    }));
+  }
+
+  function renderCachedOrRefresh() {
     const saved = loadSavedSchedule();
     if (saved) {
       state.schedule = saved;
+      dispatchHeroStatus(saved);
       render();
+    } else {
+      fetchStatus();
     }
   }
 
@@ -252,12 +344,22 @@
   window.addEventListener("runa:queuechange", (event) => {
     state.queue = event.detail?.queue || null;
     state.schedule = loadSavedSchedule();
+    dispatchHeroStatus(state.schedule);
     render();
+  });
+
+  window.addEventListener("runa:status-updated", () => {
+    state.schedule = loadSavedSchedule();
+    dispatchHeroStatus(state.schedule);
+    render();
+    showToast("Графік оновлено");
   });
 
   window.addEventListener("runa:refresh", refreshSchedule);
 
   state.queue = getSelectedQueue();
-  state.schedule = loadSavedSchedule();
+  state.schedule = getNativeStatus() || loadSavedSchedule();
+  dispatchHeroStatus(state.schedule);
   setDay("today");
+  if (state.queue && !state.schedule) fetchStatus();
 })();

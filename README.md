@@ -1,6 +1,6 @@
-# Runa design preview
+# Runa Android app
 
-Runa is currently a lightweight static design stand for testing the mobile interface.
+Runa is a local Android WebView app with native schedule synchronization.
 
 ## Preview
 
@@ -12,7 +12,7 @@ GitHub Actions also builds a debug APK that opens the published GitHub Pages URL
 
 - Open the repository Actions tab.
 - Run or wait for **Build Runa preview APK**.
-- Download `Runa-preview-apk/app-debug.apk` from the workflow artifact.
+- Download `Runa-preview.apk` from GitHub Releases or `Runa-preview-apk/app-debug.apk` from the workflow artifact.
 
 ## Structure
 
@@ -20,17 +20,14 @@ GitHub Actions also builds a debug APK that opens the published GitHub Pages URL
 - `css/` - reset, variables and UI modules.
 - `js/` - header and card interactions.
 - `icon/` - shared logo assets.
-- `android/` - minimal WebView wrapper for design preview APK builds.
+- `app/www/` - bundled frontend source mirrored into the Android assets.
+- `android/` - native Android WebView, WorkManager synchronization and notification resources.
 - `.github/workflows/pages.yml` - GitHub Pages deployment.
 - `.github/workflows/android-apk.yml` - debug APK build.
 
-## Next stage
+## Native behavior
 
-Before converting Runa into the full app format used by `KUB-Corporation/svitlo`:
-
-1. Move static frontend files to `app/www/`.
-2. Introduce a reproducible JavaScript build only if needed.
-3. Replace the temporary URL-only WebView with local bundled assets.
-4. Add Capacitor configuration and Android project generation.
-5. Add app icons, splash screen, native settings and required Android permissions.
-6. Add data loading and business logic only after the design and interaction contracts are stable.
+- The app loads bundled frontend files from `android/app/src/main/assets/www`.
+- Schedule JSON is loaded from the configured public status endpoint and cached locally.
+- Manual refresh updates only the current device and does not send notifications.
+- WorkManager checks for schedule changes once per hour and shows a local "графік змінено" notification only when the saved status hash changes.

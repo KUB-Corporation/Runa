@@ -43,6 +43,9 @@
         queueValue.textContent = queue;
         localStorage.setItem("runa.queue", queue);
         localStorage.setItem("selectedQueue", queue);
+        if (window.RunaNative?.setSelectedQueue) {
+          window.RunaNative.setSelectedQueue(queue);
+        }
         renderQueueOptions();
         closeQueueDialog();
         window.dispatchEvent(new CustomEvent("runa:queuechange", {
