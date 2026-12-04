@@ -9,7 +9,6 @@
     <title>Runa</title>
     <link rel="icon" type="image/png" href="icon/logo.png" />
     <link rel="stylesheet" href="css/index.css" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   </head>
   <body>
     <div class="container">
@@ -85,6 +84,85 @@
             <span id="periodEnd">—</span>
           </div>
         </section>
+        <div id="scheduleView" hidden>
+          <section class="day-panel" aria-label="Перегляд графіка">
+            <div class="day-switch" data-active-day="today" role="tablist" aria-label="День графіка">
+              <button class="day-tab" id="yesterdayTab" type="button" role="tab" aria-selected="false">
+                Вчора
+              </button>
+              <button class="day-tab active" id="todayTab" type="button" role="tab" aria-selected="true">
+                Сьогодні
+              </button>
+              <button class="day-tab" id="tomorrowTab" type="button" role="tab" aria-selected="false">
+                Завтра
+              </button>
+            </div>
+            <button class="icon-button share-button" id="shareButton" type="button" aria-label="Поділитися графіком" title="Поділитися">
+              ↗
+            </button>
+            <div class="balance" id="balance">
+              Зі світлом: — <span>•</span> Без світла: —
+            </div>
+          </section>
+
+          <section class="schedule-empty" id="scheduleEmpty" aria-live="polite">
+            <svg
+              class="schedule-empty-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+            <h2 id="scheduleEmptyTitle">Графік ще не опубліковано</h2>
+            <p id="scheduleEmptySubtitle">Дані з’являться після наступного оновлення.</p>
+            <button type="button" id="scheduleRefreshButton">
+              Оновити
+            </button>
+          </section>
+
+          <section class="timeline-card schedule-content" id="timelineCard" aria-live="polite" hidden>
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">ДОБА</p>
+                <h2>Графік на <span id="scheduleDate">сьогодні</span></h2>
+              </div>
+              <span class="timeline-zone">00 — 24</span>
+            </div>
+            <div class="timeline-wrap">
+              <div class="timeline" id="timeline" aria-label="24-годинний графік"></div>
+              <p class="timeline-empty" id="timelineEmpty" hidden>Немає даних</p>
+              <div class="hour-labels" aria-hidden="true">
+                <span>00</span>
+                <span>06</span>
+                <span>12</span>
+                <span>18</span>
+                <span>24</span>
+              </div>
+            </div>
+            <div class="legend">
+              <span><i class="legend-on"></i>Світло є</span>
+              <span><i class="legend-off"></i>Світла немає</span>
+              <span><i class="legend-unknown"></i>Немає даних</span>
+            </div>
+          </section>
+
+          <section class="intervals-section schedule-content" id="intervalsSection" aria-live="polite" hidden>
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">РОЗКЛАД</p>
+                <h2>Інтервали</h2>
+              </div>
+              <span class="interval-count" id="intervalCount">0 інтервалів</span>
+            </div>
+            <div class="interval-list" id="intervalList"></div>
+          </section>
+        </div>
         <section class="settings-card">
           <div class="settings-copy">
             <span class="settings-icon" aria-hidden="true">◉</span>
@@ -115,5 +193,6 @@
     <script src="js/header.js"></script>
     <script src="js/hero-card.js"></script>
     <script src="js/settings.js"></script>
+    <script src="js/schedule-view.js"></script>
   </body>
 </html>

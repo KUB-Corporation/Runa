@@ -57,6 +57,13 @@
   --hero-progress-bg: rgba(255, 250, 240, 0.075);
   --hero-progress-on: #d3a84f;
   --hero-progress-off: #e05252;
+  --schedule-card-radius: 21px;
+  --schedule-card-bg: rgba(21, 19, 15, 0.76);
+  --schedule-track-bg: rgba(245, 242, 235, 0.075);
+  --schedule-on: #b99a54;
+  --schedule-off: #c56a5e;
+  --schedule-unknown: #858071;
+  --schedule-row-bg: rgba(21, 19, 15, 0.62);
   --settings-card-radius: 18px;
   --settings-card-padding: 15px;
   --settings-icon-size: 34px;
