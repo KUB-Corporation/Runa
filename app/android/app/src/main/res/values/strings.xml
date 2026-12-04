@@ -4,6 +4,6 @@
     <string name="title_activity_main">Runa</string>
     <string name="package_name">ua.khm.svitlo</string>
     <string name="custom_url_scheme">ua.khm.svitlo</string>
-    <string name="status_url">https://kub-corporation.github.io/svitlo/status.json</string>
+    <string name="status_url">https://kub-corporation.github.io/Runa/status.json</string>
     <string name="widget_refresh">Оновити графік</string>
 </resources>
