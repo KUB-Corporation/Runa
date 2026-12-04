@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -32,6 +32,23 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew app:assembleDebug
+
+      - name: Prepare APK asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            dist/Runa-preview.apk
+
+      - name: Create or update GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview-latest
+          name: Runa preview
+          prerelease: true
+          generate_release_notes: true
+          files: dist/Runa-preview.apk
+          fail_on_unmatched_files: true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
