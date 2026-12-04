@@ -9,8 +9,14 @@
   const queueGrid = document.getElementById("queueGrid");
   const refreshButton = document.getElementById("refreshButton");
   const sheetHandle = queueDialog.querySelector(".sheet-handle");
-  const savedQueue = localStorage.getItem("selectedQueue")
-    || localStorage.getItem("runa.queue");
+  let savedQueue = null;
+  try {
+    savedQueue = window.RunaNative?.getSelectedQueue?.()
+      || localStorage.getItem("selectedQueue")
+      || localStorage.getItem("runa.queue");
+  } catch {
+    savedQueue = null;
+  }
   let selectedQueue = savedQueue && queueNames.includes(savedQueue) ? savedQueue : null;
   let dragStartY = null;
   let dragOffset = 0;

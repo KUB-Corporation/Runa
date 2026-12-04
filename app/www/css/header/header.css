@@ -16,9 +16,10 @@
 }
 .icons {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: var(--icon-size);
+  height: var(--icon-size);
   aspect-ratio: 1 / 1;
+  border-radius: var(--icon-radius);
   object-fit: cover;
   -webkit-user-drag: none;
 }

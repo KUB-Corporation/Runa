@@ -1,6 +1,6 @@
 # Runa Android app
 
-Runa is a local Android WebView app with native schedule synchronization.
+Runa is a native Android WebView app with local schedule synchronization.
 
 ## Preview
 
@@ -22,6 +22,7 @@ GitHub Actions also builds a debug APK that opens the published GitHub Pages URL
 - `icon/` - shared logo assets.
 - `app/www/` - bundled frontend source mirrored into the Android assets.
 - `android/` - native Android WebView, WorkManager synchronization and notification resources.
+- `status.json` is loaded from `https://kub-corporation.github.io/svitlo/status.json`.
 - `.github/workflows/pages.yml` - GitHub Pages deployment.
 - `.github/workflows/android-apk.yml` - debug APK build.
 

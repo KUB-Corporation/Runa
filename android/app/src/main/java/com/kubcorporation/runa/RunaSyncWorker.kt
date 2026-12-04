@@ -19,6 +19,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 class RunaSyncWorker(
   appContext: Context,
@@ -43,8 +44,9 @@ class RunaSyncWorker(
       } finally {
         connection.disconnect()
       }
+      val graphPayload = scheduleGraphPayload(json)
       val hash = MessageDigest.getInstance("SHA-256")
-        .digest(json.toByteArray(Charsets.UTF_8))
+        .digest(graphPayload.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
       val previousHash = RunaPrefs.statusHash(applicationContext)
       RunaPrefs.storeStatus(applicationContext, json, hash)
@@ -68,6 +70,35 @@ class RunaSyncWorker(
     } catch (error: Exception) {
       Log.e(TAG, "Schedule refresh failed", error)
       Result.retry()
+    }
+  }
+
+  private fun scheduleGraphPayload(json: String): String {
+    return try {
+      val root = JSONObject(json)
+      val snapshot = JSONObject()
+      snapshot.put("date", root.optString("date"))
+      snapshot.put("sourceStatus", root.optString("sourceStatus"))
+      val queues = root.optJSONObject("queues")
+      val queueSnapshot = JSONObject()
+      if (queues != null) {
+        val names = queues.keys()
+        while (names.hasNext()) {
+          val queue = names.next()
+          val record = queues.optJSONObject(queue) ?: continue
+          val relevant = JSONObject()
+          relevant.put("isLightOn", record.opt("isLightOn"))
+          relevant.put("currentPeriod", record.optJSONObject("currentPeriod") ?: JSONObject.NULL)
+          relevant.put("nextChangeAt", record.optString("nextChangeAt"))
+          relevant.put("timeline", record.optJSONArray("timeline") ?: org.json.JSONArray())
+          relevant.put("outages", record.optJSONArray("outages") ?: org.json.JSONArray())
+          queueSnapshot.put(queue, relevant)
+        }
+      }
+      snapshot.put("queues", queueSnapshot)
+      snapshot.toString()
+    } catch (_: Exception) {
+      json
     }
   }
 

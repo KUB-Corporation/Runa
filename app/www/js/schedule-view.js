@@ -27,7 +27,8 @@
     day: "today",
     queue: null,
     schedule: null,
-    toastTimer: 0
+    toastTimer: 0,
+    refreshInProgress: false
   };
 
   const dayOffsets = {
@@ -85,6 +86,97 @@
     return `${year}-${month}-${dayOfMonth}`;
   }
 
+  function parseTimeMinutes(value) {
+    if (typeof value !== "string") return null;
+    const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours === 24 && minutes === 0) return 1440;
+    if (hours > 23 || minutes > 59) return null;
+    return hours * 60 + minutes;
+  }
+
+  function getQueueRecord(schedule, day) {
+    if (!schedule || typeof schedule !== "object" || !state.queue) return null;
+
+    if (day === "today") {
+      const today = schedule.today && typeof schedule.today === "object"
+        ? schedule.today
+        : null;
+      return schedule.queues?.[state.queue]
+        || today?.queues?.[state.queue]
+        || today?.[state.queue]
+        || null;
+    }
+
+    const period = schedule[day];
+    if (period && typeof period === "object") {
+      return period.queues?.[state.queue]
+        || period[state.queue]
+        || null;
+    }
+
+    const dateKey = getDateKeyForDay(day);
+    const dated = schedule[dateKey];
+    if (dated && typeof dated === "object") {
+      return dated.queues?.[state.queue]
+        || dated[state.queue]
+        || null;
+    }
+
+    return null;
+  }
+
+  function normalizeQueueIntervals(queueRecord) {
+    if (!queueRecord) return null;
+
+    if (!Array.isArray(queueRecord.timeline) && Array.isArray(queueRecord.outages)) {
+      const normalized = [];
+      let cursor = 0;
+      const outages = queueRecord.outages
+        .map((outage) => ({
+          start: parseTimeMinutes(outage.from),
+          end: outage.to === "24:00" ? 1440 : parseTimeMinutes(outage.to)
+        }))
+        .filter((item) => item.start !== null && item.end !== null && item.end > item.start)
+        .sort((a, b) => a.start - b.start);
+
+      outages.forEach((outage) => {
+        if (outage.start > cursor) {
+          normalized.push({ start: cursor, end: outage.start, status: "on" });
+        }
+        normalized.push({ start: outage.start, end: outage.end, status: "off" });
+        cursor = outage.end;
+      });
+      if (cursor < 1440) normalized.push({ start: cursor, end: 1440, status: "on" });
+      return normalized.length ? normalized : null;
+    }
+
+    if (!Array.isArray(queueRecord.timeline)) return null;
+
+    return queueRecord.timeline
+      .map((segment) => {
+        const start = parseTimeMinutes(segment.from ?? segment.start);
+        const end = segment.to === "24:00" || segment.end === "24:00"
+          ? 1440
+          : parseTimeMinutes(segment.to ?? segment.end);
+        if (start === null || end === null || end <= start) return null;
+
+        let status = "unknown";
+        if (typeof segment.on === "boolean") {
+          status = segment.on ? "on" : "off";
+        } else if (typeof segment.status === "string") {
+          status = ["on", "off", "unknown"].includes(segment.status)
+            ? segment.status
+            : "unknown";
+        }
+
+        return { start, end, status };
+      })
+      .filter(Boolean);
+  }
+
   function setDay(day) {
     if (!dayOffsets.hasOwnProperty(day)) return;
     state.day = day;
@@ -122,11 +214,8 @@
   }
 
   function renderData(schedule) {
-    const intervals = Array.isArray(schedule?.[state.day])
-      ? schedule[state.day]
-      : Array.isArray(schedule?.[getDateKeyForDay(state.day)])
-        ? schedule[getDateKeyForDay(state.day)]
-        : null;
+    const queueRecord = getQueueRecord(schedule, state.day);
+    const intervals = normalizeQueueIntervals(queueRecord);
 
     if (!intervals || intervals.length === 0) {
       renderEmpty();
@@ -237,6 +326,7 @@
   }
 
   function refreshSchedule() {
+    if (state.refreshInProgress) return;
     showToast("Оновлення графіка");
     if (window.RunaNative?.refreshStatus) {
       window.RunaNative.refreshStatus();
@@ -246,8 +336,10 @@
   }
 
   async function fetchStatus() {
+    if (state.refreshInProgress) return;
     const url = window.RUNA_CONFIG?.STATUS_URL;
     if (!url) return;
+    state.refreshInProgress = true;
     try {
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error(`Status HTTP ${response.status}`);
@@ -263,49 +355,75 @@
       showToast("Графік оновлено");
     } catch {
       showToast("Не вдалося оновити");
+    } finally {
+      state.refreshInProgress = false;
     }
   }
 
   function dispatchHeroStatus(schedule) {
     if (!state.queue) return;
-    const queues = schedule?.queues
-      || schedule?.today?.queues
-      || null;
-    const queue = queues?.[state.queue];
+    const queue = getQueueRecord(schedule, "today");
     if (!queue) return;
 
     const isOn = queue.isLightOn;
     const status = isOn === true ? "on" : isOn === false ? "off" : "unknown";
-    const now = new Date();
-    const intervals = Array.isArray(queue.timeline) ? queue.timeline : [];
-    const parseTime = (value) => {
-      const match = /^(\d{1,2}):(\d{2})$/.exec(value || "");
-      if (!match) return null;
-      return Number(match[1]) * 60 + Number(match[2]);
-    };
-    const currentMinute = now.getHours() * 60 + now.getMinutes();
-    const current = intervals.find((item) => {
-      const start = parseTime(item.from);
-      const end = item.to === "24:00" ? 1440 : parseTime(item.to);
-      return start !== null && end !== null
-        && currentMinute >= start
-        && currentMinute < end;
-    });
+    const nextChangeMinutes = parseTimeMinutes(queue.nextChangeAt);
+    const countdownTo = nextChangeMinutes === null
+      ? null
+      : (() => {
+        const date = new Date();
+        date.setHours(
+          nextChangeMinutes === 1440 ? 23 : Math.floor(nextChangeMinutes / 60),
+          nextChangeMinutes === 1440 ? 59 : nextChangeMinutes % 60,
+          59,
+          0
+        );
+        if (date.getTime() <= Date.now()) date.setDate(date.getDate() + 1);
+        return date.getTime();
+      })();
+
+    const currentPeriod = queue.currentPeriod
+      && typeof queue.currentPeriod === "object"
+      ? queue.currentPeriod
+      : null;
+    const periodStartMinutes = parseTimeMinutes(currentPeriod?.from);
+    const periodEndMinutes = parseTimeMinutes(currentPeriod?.to);
+    let periodStartAt = null;
+    let periodEndAt = null;
+    if (periodStartMinutes !== null && periodEndMinutes !== null) {
+      const startDate = new Date();
+      startDate.setHours(
+        periodStartMinutes === 1440 ? 23 : Math.floor(periodStartMinutes / 60),
+        periodStartMinutes === 1440 ? 59 : periodStartMinutes % 60,
+        0,
+        0
+      );
+      const endDate = new Date();
+      endDate.setHours(
+        periodEndMinutes === 1440 ? 23 : Math.floor(periodEndMinutes / 60),
+        periodEndMinutes === 1440 ? 59 : periodEndMinutes % 60,
+        59,
+        0
+      );
+      if (endDate.getTime() < startDate.getTime()) endDate.setDate(endDate.getDate() + 1);
+      periodStartAt = startDate.getTime();
+      periodEndAt = endDate.getTime();
+    }
 
     window.dispatchEvent(new CustomEvent("runa:hero-update", {
       detail: {
         status,
         statusText: status === "on" ? "Світло є" : status === "off" ? "Світла немає" : "Немає даних",
         updatedText: schedule.updatedAt ? "Оновлено" : "",
-        caption: queue.currentPeriod
-          ? `${queue.currentPeriod.from} — ${queue.currentPeriod.to}`
-          : "",
-        eventText: queue.nextChangeAt ? `Наступна зміна ${queue.nextChangeAt}` : "Немає даних",
-        countdownTo: null,
-        periodStartAt: null,
-        periodEndAt: null,
-        periodStart: "",
-        periodEnd: ""
+        caption: currentPeriod ? `${currentPeriod.from} — ${currentPeriod.to}` : "",
+        eventText: queue.nextChangeAt
+          ? `${status === "off" ? "Увімкнення" : "Вимкнення"} о ${queue.nextChangeAt}`
+          : "Немає даних",
+        countdownTo,
+        periodStartAt,
+        periodEndAt,
+        periodStart: currentPeriod?.from || "",
+        periodEnd: currentPeriod?.to || ""
       }
     }));
   }
