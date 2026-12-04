@@ -22,6 +22,9 @@
     var(--hero-card-bg-bottom)
   );
   box-shadow: var(--hero-card-shadow);
+  transition:
+    border-color var(--dur-slow) var(--ease-smooth),
+    box-shadow var(--dur-slow) var(--ease-smooth);
 }
 
 .hero-card::before {
@@ -40,10 +43,12 @@
 
 .hero-card.state-off {
   --hero-glow: var(--hero-card-glow-off);
+  border-color: rgba(235, 87, 87, 0.28);
 }
 
 .hero-card.state-on {
   --hero-glow: var(--hero-card-glow-on);
+  border-color: rgba(46, 204, 113, 0.28);
 }
 
 .hero-card.state-unknown {
@@ -65,7 +70,13 @@
   cursor: pointer;
   outline: none;
   transform-origin: center;
-  transition: transform var(--dur-fast) var(--ease-spring);
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    color var(--dur-fast) var(--ease-smooth);
+}
+
+.hero-topline > .refresh-icon:hover {
+  color: var(--text-main);
 }
 
 .hero-topline > .refresh-icon:active {
@@ -153,7 +164,8 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: var(--hero-progress-on);
+  background: linear-gradient(90deg, rgba(46, 204, 113, 0.72), var(--hero-progress-on, #2ecc71));
+  box-shadow: 0 0 10px rgba(46, 204, 113, 0.32);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--dur-normal) var(--ease-smooth);
@@ -162,9 +174,10 @@
 .hero-card.state-off .progress-fill {
   background: linear-gradient(
     90deg,
-    var(--hero-progress-on),
-    var(--hero-progress-off)
+    rgba(235, 87, 87, 0.72),
+    var(--hero-progress-off, #eb5757)
   );
+  box-shadow: 0 0 10px rgba(235, 87, 87, 0.32);
 }
 
 .progress-legend {

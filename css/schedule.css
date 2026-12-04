@@ -207,11 +207,11 @@
 }
 
 .timeline-segment.on {
-  background: var(--schedule-on);
+  background: linear-gradient(180deg, #8fbd98, #4c7858);
 }
 
 .timeline-segment.off {
-  background: var(--schedule-off);
+  background: linear-gradient(180deg, var(--schedule-off), #925249);
 }
 
 .timeline-segment.off {

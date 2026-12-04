@@ -50,7 +50,8 @@
         if (nativeQueue) return nativeQueue;
       }
       return localStorage.getItem("selectedQueue")
-        || localStorage.getItem("runa.queue");
+        || localStorage.getItem("runa.queue")
+        || "1.1";
     } catch {
       return null;
     }
@@ -291,6 +292,20 @@
     return `${hours} год ${String(mins).padStart(2, "0")} хв`;
   }
 
+  function parseUpdatedAt(value) {
+    if (typeof value !== "string") return null;
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? new Date(timestamp) : null;
+  }
+
+  function formatClock(date) {
+    return new Intl.DateTimeFormat("uk-UA", {
+      timeZone: "Europe/Kyiv",
+      hour: "2-digit",
+      minute: "2-digit"
+    }).format(date);
+  }
+
   function render() {
     if (!state.queue) {
       elements.view.hidden = true;
@@ -375,7 +390,7 @@
         date.setHours(
           nextChangeMinutes === 1440 ? 23 : Math.floor(nextChangeMinutes / 60),
           nextChangeMinutes === 1440 ? 59 : nextChangeMinutes % 60,
-          59,
+          nextChangeMinutes === 1440 ? 59 : 0,
           0
         );
         if (date.getTime() <= Date.now()) date.setDate(date.getDate() + 1);
@@ -410,12 +425,38 @@
       periodEndAt = endDate.getTime();
     }
 
+    let outageDurationText = "";
+    if (status === "off") {
+      const now = new Date();
+      const currentMinute = now.getHours() * 60 + now.getMinutes();
+      const outages = normalizeQueueIntervals(queue)?.filter((item) => item.status === "off") || [];
+      const activeOutage = outages.find((item) =>
+        currentMinute >= item.start && currentMinute < item.end
+      );
+      if (activeOutage) {
+        const elapsed = Math.max(0, currentMinute - activeOutage.start);
+        const remaining = Math.max(0, activeOutage.end - currentMinute);
+        outageDurationText = `Світла немає · уже ${formatDuration(elapsed)} · залишилось ${formatDuration(remaining)}`;
+      } else {
+        outageDurationText = "Світла немає";
+      }
+    } else if (status === "on") {
+      outageDurationText = "Світло є";
+    } else {
+      outageDurationText = "Немає даних";
+    }
+
+    const updatedAt = parseUpdatedAt(schedule.updatedAt);
+    const updatedText = updatedAt
+      ? `Оновлено о ${formatClock(updatedAt)}`
+      : "Оновлено щойно";
+
     window.dispatchEvent(new CustomEvent("runa:hero-update", {
       detail: {
         status,
         statusText: status === "on" ? "Світло є" : status === "off" ? "Світла немає" : "Немає даних",
-        updatedText: schedule.updatedAt ? "Оновлено" : "",
-        caption: currentPeriod ? `${currentPeriod.from} — ${currentPeriod.to}` : "",
+        updatedText,
+        caption: outageDurationText,
         eventText: queue.nextChangeAt
           ? `${status === "off" ? "Увімкнення" : "Вимкнення"} о ${queue.nextChangeAt}`
           : "Немає даних",

@@ -31,7 +31,8 @@ object RunaNotifications {
 
     val statusJson = RunaPrefs.scheduleJson(context)
     val timeline = if (queue.isNullOrBlank()) null else timelineBitmap(statusJson, queue)
-    val views = compactViews(context, queue, "графік змінено", timeline)
+    val summary = buildChangedSummary(statusJson, queue)
+    val views = compactViews(context, queue, summary, timeline)
     val intent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
@@ -101,6 +102,26 @@ object RunaNotifications {
     return views
   }
 
+  private fun buildChangedSummary(json: String?, queue: String?): String {
+    if (json.isNullOrBlank() || queue.isNullOrBlank()) return "графік змінено"
+    return try {
+      val root = JSONObject(json)
+      val data = root.optJSONObject("queues")?.optJSONObject(queue)
+      val next = data?.optString("nextChangeAt").orEmpty()
+      val isOn = data?.opt("isLightOn")
+      val action = when (isOn) {
+        false -> if (next.isNotBlank()) "увімкн. $next" else "без світла"
+        true -> if (next.isNotBlank()) "вимкн. $next" else "світло є"
+        else -> "змінено"
+      }
+      val updatedRaw = root.optString("updatedAt")
+      val updatedClock = if (updatedRaw.length >= 16) updatedRaw.substring(11, 16) else ""
+      if (updatedClock.isNotBlank()) "$action · оновл. $updatedClock" else action
+    } catch (_: Exception) {
+      "графік змінено"
+    }
+  }
+
   private fun statusWindow(json: String?, queue: String): String {
     if (json.isNullOrBlank()) return "Графік недоступний"
     return try {
@@ -122,7 +143,7 @@ object RunaNotifications {
   private fun timelineBitmap(json: String?, queue: String): Bitmap {
     val density = 3f
     val width = 320
-    val height = 12
+    val height = 16
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)

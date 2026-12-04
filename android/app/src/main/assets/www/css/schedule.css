@@ -207,11 +207,15 @@
 }
 
 .timeline-segment.on {
-  background: var(--schedule-on);
+  background: linear-gradient(180deg, #8fbd98, #4c7858);
 }
 
 .timeline-segment.off {
-  background: var(--schedule-off);
+  background: linear-gradient(180deg, var(--schedule-off), #925249);
+}
+
+.timeline-segment.off {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .timeline-segment.unknown {
@@ -325,6 +329,15 @@
 
 .interval-row.off .interval-state i {
   background: var(--schedule-off);
+}
+
+.interval-row.on {
+  border-color: rgba(117, 185, 138, 0.22);
+}
+
+.interval-row.off {
+  border-color: rgba(223, 123, 112, 0.28);
+  background: rgba(223, 123, 112, 0.055);
 }
 
 @media (min-width: 600px) {

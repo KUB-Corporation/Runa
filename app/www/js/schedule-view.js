@@ -390,7 +390,7 @@
         date.setHours(
           nextChangeMinutes === 1440 ? 23 : Math.floor(nextChangeMinutes / 60),
           nextChangeMinutes === 1440 ? 59 : nextChangeMinutes % 60,
-          59,
+          nextChangeMinutes === 1440 ? 59 : 0,
           0
         );
         if (date.getTime() <= Date.now()) date.setDate(date.getDate() + 1);
