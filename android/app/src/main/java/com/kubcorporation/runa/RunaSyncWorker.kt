@@ -34,11 +34,14 @@ class RunaSyncWorker(
         setRequestProperty("Accept", "application/json")
         setRequestProperty("Cache-Control", "no-cache")
       }
-      val json = connection.use {
-        if (responseCode !in 200..299) {
-          throw IllegalStateException("Status endpoint returned HTTP $responseCode")
+      val json = try {
+        val httpStatus = connection.responseCode
+        if (httpStatus !in 200..299) {
+          throw IllegalStateException("Status endpoint returned HTTP $httpStatus")
         }
-        inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+      } finally {
+        connection.disconnect()
       }
       val hash = MessageDigest.getInstance("SHA-256")
         .digest(json.toByteArray(Charsets.UTF_8))
