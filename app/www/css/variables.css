@@ -25,8 +25,8 @@
   --icon-size: 35px;
   --dialog-radius: 26px;
   --shadow-dialog: 0 -20px 80px rgba(0, 0, 0, 0.46);
-  --font-display: "Philosopher", sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-body: "DM Sans", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --muted: #8792a4;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);

@@ -13,8 +13,9 @@
     periodEnd: document.getElementById("periodEnd")
   };
   const statuses = new Set(["on", "off", "unknown"]);
-  let activeData;
-  let clockTimer;
+  let activeData = null;
+  let clockTimer = 0;
+  let boundaryNotified = false;
 
   function hideAllDetails() {
     elements.countdown.hidden = true;
@@ -72,6 +73,10 @@
     if (activeData.countdownTo !== null) {
       const secondsRemaining = Math.floor((activeData.countdownTo - now) / 1000);
       elements.countdown.textContent = formatCountdown(Math.max(0, secondsRemaining));
+      if (secondsRemaining <= 0 && !boundaryNotified) {
+        boundaryNotified = true;
+        window.dispatchEvent(new CustomEvent("runa:timeboundary"));
+      }
     }
 
     if (activeData.periodStartAt !== null) {
@@ -119,6 +124,7 @@
       periodStartAt,
       periodEndAt
     };
+    boundaryNotified = false;
 
     elements.card.hidden = false;
     elements.card.className = `hero-card state-${data.status}`;
@@ -162,7 +168,8 @@
   });
 
   const selectedQueue = localStorage.getItem("selectedQueue")
-    || localStorage.getItem("runa.queue");
+    || localStorage.getItem("runa.queue")
+    || localStorage.getItem("svitlo.queue");
   if (selectedQueue) {
     showNoData();
   } else {

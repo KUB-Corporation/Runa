@@ -9,25 +9,44 @@
   const queueGrid = document.getElementById("queueGrid");
   const refreshButton = document.getElementById("refreshButton");
   const sheetHandle = queueDialog.querySelector(".sheet-handle");
-  let savedQueue = null;
-  try {
-    savedQueue = window.RunaNative?.getSelectedQueue?.()
-      || localStorage.getItem("selectedQueue")
-      || localStorage.getItem("runa.queue");
-  } catch {
-    savedQueue = null;
-  }
-  let selectedQueue = savedQueue && queueNames.includes(savedQueue)
-    ? savedQueue
-    : queueNames[0];
-  if (!savedQueue) {
+
+  function readSavedQueue() {
     try {
-      localStorage.setItem("runa.queue", selectedQueue);
-      localStorage.setItem("selectedQueue", selectedQueue);
+      const stored = localStorage.getItem("selectedQueue")
+        || localStorage.getItem("runa.queue")
+        || localStorage.getItem("svitlo.queue");
+      return stored && queueNames.includes(stored) ? stored : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function persistQueue(queue) {
+    try {
+      localStorage.setItem("selectedQueue", queue);
+      localStorage.setItem("runa.queue", queue);
+      localStorage.setItem("svitlo.queue", queue);
     } catch {
       // localStorage is optional in restricted browsing modes.
     }
   }
+
+  function notifyNativeQueue(queue) {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    const plugin = window.Capacitor.Plugins?.SvitloNativePlugin;
+    if (typeof plugin?.setSelectedQueue === "function") {
+      plugin.setSelectedQueue({ queue }).catch((error) => {
+        console.error("SvitloNativePlugin.setSelectedQueue failed", error);
+      });
+    }
+  }
+
+  const savedQueue = readSavedQueue();
+  let selectedQueue = savedQueue || queueNames[0];
+  if (!savedQueue) {
+    persistQueue(selectedQueue);
+  }
+
   let dragStartY = null;
   let dragOffset = 0;
 
@@ -57,11 +76,8 @@
       option.addEventListener("click", () => {
         selectedQueue = queue;
         queueValue.textContent = queue;
-        localStorage.setItem("runa.queue", queue);
-        localStorage.setItem("selectedQueue", queue);
-        if (window.RunaNative?.setSelectedQueue) {
-          window.RunaNative.setSelectedQueue(queue);
-        }
+        persistQueue(queue);
+        notifyNativeQueue(queue);
         renderQueueOptions();
         closeQueueDialog();
         window.dispatchEvent(new CustomEvent("runa:queuechange", {

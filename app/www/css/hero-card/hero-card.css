@@ -43,12 +43,12 @@
 
 .hero-card.state-off {
   --hero-glow: var(--hero-card-glow-off);
-  border-color: rgba(235, 87, 87, 0.28);
+  border-color: rgba(223, 123, 112, 0.3);
 }
 
 .hero-card.state-on {
   --hero-glow: var(--hero-card-glow-on);
-  border-color: rgba(46, 204, 113, 0.28);
+  border-color: rgba(117, 185, 138, 0.28);
 }
 
 .hero-card.state-unknown {
@@ -127,6 +127,7 @@
 }
 
 .updated-label {
+  flex: 1;
   color: var(--muted);
   font-size: 10px;
   text-align: right;
@@ -164,8 +165,8 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(46, 204, 113, 0.72), var(--hero-progress-on, #2ecc71));
-  box-shadow: 0 0 10px rgba(46, 204, 113, 0.32);
+  background: linear-gradient(90deg, rgba(117, 185, 138, 0.72), var(--hero-progress-on));
+  box-shadow: 0 0 10px rgba(117, 185, 138, 0.3);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--dur-normal) var(--ease-smooth);
@@ -174,10 +175,10 @@
 .hero-card.state-off .progress-fill {
   background: linear-gradient(
     90deg,
-    rgba(235, 87, 87, 0.72),
-    var(--hero-progress-off, #eb5757)
+    rgba(223, 123, 112, 0.72),
+    var(--hero-progress-off)
   );
-  box-shadow: 0 0 10px rgba(235, 87, 87, 0.32);
+  box-shadow: 0 0 10px rgba(223, 123, 112, 0.3);
 }
 
 .progress-legend {
@@ -189,13 +190,66 @@
   font-variant-numeric: tabular-nums;
 }
 
+.freshness-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.freshness-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--dur-normal) var(--ease-smooth),
+    border-color var(--dur-normal) var(--ease-smooth),
+    color var(--dur-normal) var(--ease-smooth);
+}
+
+.freshness-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.freshness-indicator.is-online .freshness-dot {
+  background: var(--power-on);
+  box-shadow: 0 0 8px rgba(117, 185, 138, 0.55);
+}
+
+.freshness-indicator.is-offline {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.freshness-indicator.is-offline .freshness-dot {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(211, 168, 79, 0.5);
+}
+
+.freshness-indicator.is-syncing .freshness-dot {
+  background: var(--accent);
+  animation: hero-status-pulse 1.1s var(--ease-smooth) infinite;
+}
+
 @keyframes hero-status-pulse {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.65;
+    opacity: 0.45;
   }
 }
 

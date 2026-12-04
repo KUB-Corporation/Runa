@@ -1,4 +1,4 @@
-name: Deploy Runa design to GitHub Pages
+name: Deploy Runa to GitHub Pages
 
 on:
   push:

@@ -253,9 +253,6 @@
   }
 }
 @media (max-width: 370px) {
-  .container {
-    width: calc(100% - 24px);
-  }
   .queue-grid {
     grid-template-columns: repeat(3, 1fr);
   }

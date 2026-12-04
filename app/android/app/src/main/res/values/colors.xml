@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#11100F</color>
+    <color name="colorPrimary">#D3A84F</color>
+    <color name="colorPrimaryDark">#11100F</color>
+    <color name="colorAccent">#D3A84F</color>
+    <color name="svitlo_background">#11100F</color>
+    <color name="svitlo_surface">#15130F</color>
+    <color name="svitlo_surface_raised">#242018</color>
+    <color name="svitlo_text">#F5F2EB</color>
+    <color name="svitlo_text_muted">#AAA294</color>
+    <color name="svitlo_line">#2E281E</color>
+</resources>

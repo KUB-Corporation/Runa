@@ -1,13 +1,28 @@
-.settings-card {
+.settings-panel {
+  margin-top: 23px;
+  padding: 6px var(--settings-card-padding);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--settings-card-radius);
+  background: var(--surface);
+}
+
+.settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-top: 23px;
-  padding: var(--settings-card-padding);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--settings-card-radius);
-  background: var(--surface);
+  padding: 10px 0;
+}
+
+.settings-row-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 11px;
+}
+
+.settings-divider {
+  height: 1px;
+  background: var(--line-soft);
 }
 
 .settings-copy {
@@ -24,14 +39,15 @@
 
 .settings-copy strong {
   color: var(--text-main);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .settings-copy small {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--settings-note-muted);
   font-size: 10px;
+  line-height: 1.4;
 }
 
 .settings-icon {
@@ -43,7 +59,48 @@
   border-radius: var(--settings-icon-radius);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 19px;
+}
+
+.reminder-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.reminder-option {
+  min-height: 36px;
+  padding: 0 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 11px;
+  background: rgba(255, 250, 240, 0.025);
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth);
+}
+
+.reminder-option:hover {
+  background: var(--surface-hover);
+}
+
+.reminder-option:active {
+  transform: scale(0.96);
+}
+
+.reminder-option.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.reminder-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .switch {
@@ -131,4 +188,10 @@
 .toast.show {
   transform: translateY(0);
   opacity: 1;
+}
+
+@media (max-width: 370px) {
+  .reminder-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

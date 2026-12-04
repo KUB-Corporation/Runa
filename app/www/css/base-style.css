@@ -29,6 +29,7 @@ body {
     env(safe-area-inset-bottom, 0px)
   );
 }
+
 @media (max-width: 370px) {
   .container {
     width: calc(100% - var(--container-inline-small));
