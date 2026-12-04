@@ -4,7 +4,9 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   overscroll-behavior: none;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
+  touch-action: pan-y;
   background-color: var(--bg-base);
   background-image: radial-gradient(
     circle at 50% 0%,

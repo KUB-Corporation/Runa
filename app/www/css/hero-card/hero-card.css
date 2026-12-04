@@ -101,13 +101,13 @@
 }
 
 .hero-card.state-on .status-badge {
-  background: var(--hero-status-on-bg);
-  color: var(--hero-status-on-text);
+  background: var(--power-on-bg);
+  color: var(--power-on);
 }
 
 .hero-card.state-off .status-badge {
-  background: var(--hero-status-off-bg);
-  color: var(--hero-status-off-text);
+  background: var(--power-off-bg);
+  color: var(--power-off);
 }
 
 .hero-card.state-on .status-badge i,

@@ -58,6 +58,11 @@
   --hero-progress-bg: rgba(255, 250, 240, 0.075);
   --hero-progress-on: #d3a84f;
   --hero-progress-off: #e05252;
+  --power-on: #75b98a;
+  --power-on-bg: rgba(117, 185, 138, 0.12);
+  --power-off: #df7b70;
+  --power-off-bg: rgba(223, 123, 112, 0.12);
+  --power-outage-duration: #e8b8ad;
   --schedule-card-radius: 21px;
   --schedule-card-bg: rgba(21, 19, 15, 0.76);
   --schedule-track-bg: rgba(245, 242, 235, 0.075);

@@ -17,7 +17,17 @@
   } catch {
     savedQueue = null;
   }
-  let selectedQueue = savedQueue && queueNames.includes(savedQueue) ? savedQueue : null;
+  let selectedQueue = savedQueue && queueNames.includes(savedQueue)
+    ? savedQueue
+    : queueNames[0];
+  if (!savedQueue) {
+    try {
+      localStorage.setItem("runa.queue", selectedQueue);
+      localStorage.setItem("selectedQueue", selectedQueue);
+    } catch {
+      // localStorage is optional in restricted browsing modes.
+    }
+  }
   let dragStartY = null;
   let dragOffset = 0;
 

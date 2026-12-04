@@ -214,6 +214,10 @@
   background: var(--schedule-off);
 }
 
+.timeline-segment.off {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
 .timeline-segment.unknown {
   background: var(--schedule-unknown);
   opacity: 0.62;
@@ -325,6 +329,15 @@
 
 .interval-row.off .interval-state i {
   background: var(--schedule-off);
+}
+
+.interval-row.on {
+  border-color: rgba(117, 185, 138, 0.22);
+}
+
+.interval-row.off {
+  border-color: rgba(223, 123, 112, 0.28);
+  background: rgba(223, 123, 112, 0.055);
 }
 
 @media (min-width: 600px) {
