@@ -85,6 +85,21 @@
             <span id="periodEnd">—</span>
           </div>
         </section>
+        <section class="settings-card">
+          <div class="settings-copy">
+            <span class="settings-icon" aria-hidden="true">◉</span>
+            <span>
+              <strong>Сповіщення за 15 хв до події</strong>
+              <small>Нагадування про найближчу заплановану подію</small>
+            </span>
+          </div>
+          <label class="switch" aria-label="Сповіщення за 15 хв до події">
+            <input id="warn15MinToggle" type="checkbox" />
+            <span class="switch-track"></span>
+          </label>
+        </section>
+        <p class="source-note" id="sourceNote">Дані графіка: Хмельницькобленерго</p>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
       </main>
     </div>
     <dialog class="queue-dialog" id="queueDialog" aria-label="Оберіть чергу">
@@ -99,5 +114,6 @@
     </dialog>
     <script src="js/header.js"></script>
     <script src="js/hero-card.js"></script>
+    <script src="js/settings.js"></script>
   </body>
 </html>

@@ -57,4 +57,16 @@
   --hero-progress-bg: rgba(255, 250, 240, 0.075);
   --hero-progress-on: #d3a84f;
   --hero-progress-off: #e05252;
+  --settings-card-radius: 18px;
+  --settings-card-padding: 15px;
+  --settings-icon-size: 34px;
+  --settings-icon-radius: 12px;
+  --settings-switch-width: 42px;
+  --settings-switch-height: 24px;
+  --settings-track-bg: #4a463d;
+  --settings-track-on: #b99a54;
+  --settings-track-knob: #f5f2eb;
+  --settings-note-muted: #979083;
+  --settings-toast-bg: #242018;
+  --settings-toast-border: rgba(255, 184, 0, 0.13);
 }

@@ -3,4 +3,5 @@
 @import 'base-style.css';
 @import 'fonts.css';
 @import 'header/header.css';
-@import 'hero-card.css';
+@import 'hero-card/hero-card.css';
+@import 'settings.css';
