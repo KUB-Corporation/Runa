@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-05T22:55:38.933+02:00",
+  "updatedAt": "2026-12-05T23:13:32.576+02:00",
   "date": "2026-12-05",
   "timezone": "Europe/Kyiv",
   "source": "https://hoe.com.ua/page/pogodinni-vidkljuchennja",
@@ -303,15 +303,15 @@
       ]
     },
     "4.1": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "20:00",
-        "to": "23:00"
+        "from": "23:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "23:00",
-      "shifted": true,
-      "previousEnd": "22:00",
-      "shiftDetectedAt": "2026-12-05T22:55:38.933+02:00",
+      "nextChangeAt": "24:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
       "timeline": [
         {
           "from": "00:00",
@@ -527,12 +527,12 @@
       ]
     },
     "6.1": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "20:00",
-        "to": "23:00"
+        "from": "23:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "23:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
