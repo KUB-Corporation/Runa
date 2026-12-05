@@ -407,6 +407,31 @@ function classifyDateStr(candidate, todayParts, tomorrowDateStr, yesterdayDateSt
   return 'other';
 }
 
+function getMissingTomorrowQueues(queues) {
+  return ALL_QUEUES.filter((queueId) => {
+    const ranges = queues?.[queueId];
+    return !Array.isArray(ranges) || ranges.length === 0 || ranges.some((range) => (
+      !Number.isFinite(range?.fromMin)
+      || !Number.isFinite(range?.toMin)
+      || range.toMin <= range.fromMin
+      || range.toMin > 1440
+    ));
+  });
+}
+
+function isValidTomorrowRecord(record, expectedDate) {
+  if (!record || record.date !== expectedDate || !record.queues) return false;
+  return ALL_QUEUES.every((queueId) => {
+    const queue = record.queues[queueId];
+    const timeline = Array.isArray(queue) ? queue : queue?.timeline;
+    return Array.isArray(timeline) && timeline.length > 0 && timeline.every((segment) => (
+      typeof segment.on === 'boolean'
+      && hhmmToMinutes(segment.from) !== null
+      && hhmmToMinutes(segment.to, true) !== null
+    ));
+  });
+}
+
 function extractDateFromFragment(fragment, todayParts, tomorrowDateStr, yesterdayDateStr) {
   const lower = fragment.toLowerCase();
   if (/(?:^|\s)вчора(?=$|[\s.,:;!?\)])/i.test(lower)) return 'yesterday';
@@ -930,11 +955,11 @@ async function runLiveScrape() {
     let tomorrowQueues = { ...mainParsed.tomorrowQueues };
     let explicitNoOutages = mainParsed.explicitNoOutages;
 
-    // If main page links to recent outage posts and didn't list all subqueues directly
+    // Follow official post and news links whenever tomorrow's schedule is incomplete.
     if (
       Object.keys(todayQueues).length < 6
       || Object.keys(yesterdayQueues).length < 6
-      || Object.keys(tomorrowQueues).length < 6
+      || getMissingTomorrowQueues(tomorrowQueues).length > 0
     ) {
       const candidateLinks = mainParsed.links
         .filter((l) => /\/post\//i.test(l.href))
@@ -942,17 +967,23 @@ async function runLiveScrape() {
         .slice(0, 4)
         .map((l) => (l.href.startsWith('http') ? l.href : `https://hoe.com.ua${l.href.startsWith('/') ? '' : '/'}${l.href}`));
 
-      // Also check news listing if no links found directly
-      if (candidateLinks.length === 0) {
+      if (getMissingTomorrowQueues(tomorrowQueues).length > 0) {
         try {
           const newsHtml = await fetchPage(NEWS_URL);
           const $news = cheerio.load(newsHtml);
+          let newsLinkCount = 0;
           $news('a[href*="/post/"]').each((_, el) => {
             const href = $news(el).attr('href') || '';
             const txt = $news(el).text();
-            if (/(погодин|pogodinn|графік|grafik|відключ|vidkl|гпв|gpv|змін)/i.test(`${txt} ${href}`) && candidateLinks.length < 4) {
+            if (
+              /(погодин|pogodinn|графік|grafik|відключ|vidkl|гпв|gpv|змін)/i.test(`${txt} ${href}`)
+              && newsLinkCount < 4
+            ) {
               const full = href.startsWith('http') ? href : `https://hoe.com.ua${href.startsWith('/') ? '' : '/'}${href}`;
-              if (!candidateLinks.includes(full)) candidateLinks.push(full);
+              if (!candidateLinks.includes(full)) {
+                candidateLinks.push(full);
+                newsLinkCount++;
+              }
             }
           });
         } catch (newsErr) {
@@ -1025,9 +1056,10 @@ async function runLiveScrape() {
       nowIso
     );
 
-    if (Object.keys(tomorrowQueues).length > 0) {
+    const previousTomorrow = findDayRecord(prevStatus, tomorrowDateStr);
+    const missingTomorrowQueues = getMissingTomorrowQueues(tomorrowQueues);
+    if (missingTomorrowQueues.length === 0) {
       const tomorrowMap = {};
-      const previousTomorrow = findDayRecord(prevStatus, tomorrowDateStr);
       for (const q of ALL_QUEUES) {
         const hasSchedule = Object.prototype.hasOwnProperty.call(tomorrowQueues, q);
         const timeline = hasSchedule ? buildTimelineFromOutages(tomorrowQueues[q]) : [];
@@ -1040,6 +1072,15 @@ async function runLiveScrape() {
         date: tomorrowDateStr,
         queues: tomorrowMap
       };
+    } else {
+      console.warn(
+        `[scraper] Tomorrow schedule incomplete (${ALL_QUEUES.length - missingTomorrowQueues.length}/${ALL_QUEUES.length}); `
+        + `missing or invalid: ${missingTomorrowQueues.join(', ')}`
+      );
+      if (isValidTomorrowRecord(previousTomorrow, tomorrowDateStr)) {
+        payload.tomorrow = previousTomorrow;
+        console.log('[scraper] Preserved previous valid tomorrow schedule.');
+      }
     }
 
     writeStatus(payload);
@@ -1049,7 +1090,9 @@ async function runLiveScrape() {
 
     const canReusePreviousData = prevStatus && !['fallback_empty', 'mock'].includes(prevStatus.sourceStatus);
     const previousToday = canReusePreviousData ? findDayRecord(prevStatus, nowParts.dateStr) : null;
-    const previousTomorrow = canReusePreviousData ? findDayRecord(prevStatus, tomorrowDateStr) : null;
+    const previousTomorrow = canReusePreviousData
+      ? findDayRecord(prevStatus, tomorrowDateStr)
+      : null;
     const previousQueues = previousToday?.queues || {};
     const refreshedQueues = {};
     for (const q of ALL_QUEUES) {
@@ -1088,7 +1131,9 @@ async function runLiveScrape() {
         yesterdayDateStr,
         nowIso
       ),
-      tomorrow: previousTomorrow
+      tomorrow: isValidTomorrowRecord(previousTomorrow, tomorrowDateStr)
+        ? previousTomorrow
+        : null
     };
     writeStatus(fallbackPayload);
     console.log('[scraper] Preserved only schedules matching Kyiv calendar dates.');
@@ -1116,5 +1161,8 @@ if (require.main === module) {
 module.exports = {
   buildYesterdayRecord,
   extractQueuesFromHtml,
+  getKyivTomorrowDateStr,
+  getMissingTomorrowQueues,
+  isValidTomorrowRecord,
   getKyivYesterdayDateStr
 };
