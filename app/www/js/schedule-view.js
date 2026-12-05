@@ -1243,8 +1243,380 @@
     return ok;
   }
 
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function loadLogoImage() {
+    const domImg = document.querySelector(".icons");
+    if (domImg && domImg.complete && domImg.naturalWidth > 0) {
+      return Promise.resolve(domImg);
+    }
+    return new Promise((resolve) => {
+      if (typeof Image !== "function") {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      const timer = window.setTimeout(() => resolve(null), 1200);
+      img.onload = () => {
+        window.clearTimeout(timer);
+        resolve(img);
+      };
+      img.onerror = () => {
+        window.clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = "icon/logo.png";
+    });
+  }
+
+  async function renderScheduleCardPng(schedule, clock) {
+    if (typeof document.createElement !== "function") return null;
+    const canvas = document.createElement("canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return null;
+
+    const intervals = schedule.published ? schedule.intervals : [];
+    const cols = intervals.length >= 2 ? 2 : 1;
+    const rowsCount = Math.max(1, Math.ceil(intervals.length / cols));
+    const rowH = 44;
+    const rowGap = 8;
+    const listH = intervals.length > 0 ? rowsCount * rowH + (rowsCount - 1) * rowGap : 48;
+
+    const W = 540;
+    const outerPad = 18;
+    const innerPad = 24;
+    const cardW = W - outerPad * 2;
+    const innerW = cardW - innerPad * 2;
+    const cardX = outerPad;
+    const cardY = outerPad;
+
+    const headerH = 52;
+    const statusH = 62;
+    const timelineBlockH = 104;
+    const listHeaderH = 28;
+    const footerH = 38;
+    const cardH = innerPad + headerH + 16 + statusH + 18 + timelineBlockH + 14 + listHeaderH + listH + 18 + footerH + innerPad;
+    const H = outerPad * 2 + cardH;
+
+    const scale = 2;
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.scale(scale, scale);
+
+    // Background & main card
+    ctx.fillStyle = "#0F0F11";
+    ctx.fillRect(0, 0, W, H);
+
+    drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 22);
+    ctx.fillStyle = "#161619";
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(249, 209, 133, 0.16)";
+    ctx.stroke();
+
+    const leftX = cardX + innerPad;
+    let y = cardY + innerPad;
+
+    // Header: logo + Runa + Queue badge + Date
+    const logoImg = await loadLogoImage();
+    if (logoImg) {
+      ctx.save();
+      drawRoundedRectPath(ctx, leftX, y, 40, 40, 10);
+      ctx.clip();
+      ctx.drawImage(logoImg, leftX, y, 40, 40);
+      ctx.restore();
+    } else {
+      drawRoundedRectPath(ctx, leftX, y, 40, 40, 10);
+      ctx.fillStyle = "#0F0F11";
+      ctx.fill();
+      ctx.strokeStyle = "#DDA35A";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#EAE6DF";
+    ctx.font = "800 21px sans-serif";
+    ctx.fillText("Runa", leftX + 52, y + 20);
+    ctx.fillStyle = "#7C776E";
+    ctx.font = "600 11px sans-serif";
+    ctx.fillText("Хмельницька область", leftX + 52, y + 36);
+
+    const queueLabel = `Черга ${state.queue || "—"}`;
+    ctx.font = "700 13px sans-serif";
+    const qWidth = ctx.measureText(queueLabel).width + 22;
+    const qX = leftX + innerW - qWidth;
+    drawRoundedRectPath(ctx, qX, y + 1, qWidth, 26, 8);
+    ctx.fillStyle = "rgba(221, 163, 90, 0.14)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(221, 163, 90, 0.36)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#DDA35A";
+    ctx.textAlign = "center";
+    ctx.fillText(queueLabel, qX + qWidth / 2, y + 18);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#B4AEA4";
+    ctx.font = "600 11px sans-serif";
+    ctx.fillText(`${dayLabels[state.day]} · ${schedule.date}`, leftX + innerW, y + 42);
+    ctx.textAlign = "left";
+
+    y += headerH + 16;
+
+    // Status + balance strip
+    const onMinutes = intervals.filter((i) => i.status === "on").reduce((s, i) => s + i.end - i.start, 0);
+    const offMinutes = intervals.filter((i) => i.status === "off" || i.status === "possible").reduce((s, i) => s + i.end - i.start, 0);
+
+    let statusTitle = schedule.published ? "Розклад опубліковано" : "Графік ще не опубліковано";
+    let statusColor = "#7C776E";
+    let powerOnClock = null;
+
+    if (schedule.published && state.day === "today") {
+      const curr = intervals.find((i) => i.start <= clock.minuteExact && clock.minuteExact < i.end);
+      if (curr) {
+        statusTitle = statusLabels[curr.status] || statusLabels.unknown;
+        statusColor = curr.status === "on" ? "#58B478" : curr.status === "off" ? "#D95F52" : "#DDA35A";
+        if (curr.status === "off" && curr.end < 1440) {
+          powerOnClock = formatTime(curr.end, false);
+        }
+      }
+    }
+
+    drawRoundedRectPath(ctx, leftX, y, innerW, statusH, 14);
+    ctx.fillStyle = "#1D1D22";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(249, 209, 133, 0.11)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(leftX + 18, y + 23, 5, 0, Math.PI * 2);
+    ctx.fillStyle = statusColor;
+    ctx.fill();
+
+    ctx.fillStyle = "#EAE6DF";
+    ctx.font = "700 15px sans-serif";
+    ctx.fillText(statusTitle, leftX + 32, y + 28);
+
+    if (powerOnClock) {
+      const prefix = "Увімкнення о ";
+      ctx.font = "600 12px sans-serif";
+      const prefW = ctx.measureText(prefix).width;
+      ctx.fillStyle = "#B4AEA4";
+      ctx.fillText(prefix, leftX + 32, y + 48);
+      ctx.fillStyle = "#58B478";
+      ctx.font = "700 12px sans-serif";
+      ctx.fillText(powerOnClock, leftX + 32 + prefW, y + 48);
+    } else if (schedule.published) {
+      ctx.fillStyle = "#B4AEA4";
+      ctx.font = "600 12px sans-serif";
+      ctx.fillText(`Зі світлом: ${formatDuration(onMinutes)}  ·  Без світла: ${formatDuration(offMinutes)}`, leftX + 32, y + 48);
+    }
+
+    if (schedule.published && powerOnClock) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#B4AEA4";
+      ctx.font = "600 11px sans-serif";
+      ctx.fillText(`+${formatDuration(onMinutes)} / -${formatDuration(offMinutes)}`, leftX + innerW - 14, y + 27);
+      ctx.textAlign = "left";
+    }
+
+    y += statusH + 18;
+
+    // 24h continuous timeline + two-level green-highlighted labels
+    ctx.fillStyle = "#7C776E";
+    ctx.font = "700 10px sans-serif";
+    ctx.fillText("24-ГОДИННА ШКАЛА", leftX, y + 10);
+    ctx.textAlign = "right";
+    ctx.fillText("00 — 24", leftX + innerW, y + 10);
+    ctx.textAlign = "left";
+
+    const visualSegments = schedule.published
+      ? computeVisualSegments(intervals)
+      : [{ start: 0, end: 1440, status: "unknown", vStartPct: 0, vEndPct: 100 }];
+
+    const barY = y + 42;
+    const barH = 26;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, leftX, barY, innerW, barH, 13);
+    ctx.clip();
+
+    ctx.fillStyle = "#202026";
+    ctx.fillRect(leftX, barY, innerW, barH);
+
+    for (const seg of visualSegments) {
+      const sx = leftX + (innerW * seg.vStartPct) / 100;
+      const sw = (innerW * (seg.vEndPct - seg.vStartPct)) / 100;
+      ctx.fillStyle = seg.status === "on"
+        ? "#58B478"
+        : seg.status === "off"
+          ? "#D95F52"
+          : seg.status === "possible"
+            ? "#DDA35A"
+            : "#5E5B55";
+      ctx.fillRect(sx, barY, sw + 0.5, barH);
+    }
+
+    ctx.fillStyle = "#0F0F11";
+    for (let i = 1; i < visualSegments.length; i += 1) {
+      const sx = leftX + (innerW * visualSegments[i].vStartPct) / 100;
+      ctx.fillRect(sx - 1, barY, 2, barH);
+    }
+    ctx.restore();
+
+    if (schedule.published && state.day === "today") {
+      const pct = interpolateVisualPct(visualSegments, clock.minuteExact);
+      const mx = leftX + (innerW * pct) / 100;
+      ctx.fillStyle = "#0F0F11";
+      ctx.fillRect(mx - 2, barY - 4, 4, barH + 8);
+      ctx.fillStyle = "#F9D185";
+      ctx.fillRect(mx - 1, barY - 4, 2, barH + 8);
+    }
+
+    // Place boundary labels on bottom & top rows cleanly
+    const bItems = buildBoundaryItems(visualSegments, schedule.published);
+    ctx.font = "700 10px sans-serif";
+    const gapPx = 6;
+    const bottomPlaced = [];
+    const topPlaced = [];
+    const overlaps = (row, candL, w) => row.some((p) => candL < p.right + gapPx && candL + w + gapPx > p.left);
+    const orderedB = [...bItems].sort((a, b) => b.priority - a.priority || a.minute - b.minute);
+
+    for (const item of orderedB) {
+      const txt = formatTime(item.minute, item.minute === 1440);
+      const tw = ctx.measureText(txt).width;
+      const exactX = (innerW * item.pct) / 100;
+      const centered = Math.max(0, Math.min(innerW - tw, exactX - tw / 2));
+      if (!overlaps(bottomPlaced, centered, tw)) {
+        bottomPlaced.push({ ...item, txt, tw, left: centered, right: centered + tw });
+      } else if (!overlaps(topPlaced, centered, tw)) {
+        topPlaced.push({ ...item, txt, tw, left: centered, right: centered + tw });
+      }
+    }
+
+    for (const p of bottomPlaced) {
+      const tickX = leftX + (innerW * p.pct) / 100;
+      ctx.fillStyle = p.isPowerOn ? "#58B478" : "#7C776E";
+      ctx.fillRect(tickX - 0.5, barY + barH + 2, 1, 4);
+      ctx.fillStyle = p.isPowerOn ? "#58B478" : "#B4AEA4";
+      ctx.fillText(p.txt, leftX + p.left, barY + barH + 17);
+    }
+    for (const p of topPlaced) {
+      const tickX = leftX + (innerW * p.pct) / 100;
+      ctx.fillStyle = p.isPowerOn ? "#58B478" : "#7C776E";
+      ctx.fillRect(tickX - 0.5, barY - 6, 1, 4);
+      ctx.fillStyle = p.isPowerOn ? "#58B478" : "#B4AEA4";
+      ctx.fillText(p.txt, leftX + p.left, barY - 10);
+    }
+
+    y += timelineBlockH + 14;
+
+    // Intervals grid
+    ctx.fillStyle = "#7C776E";
+    ctx.font = "700 10px sans-serif";
+    ctx.fillText("ІНТЕРВАЛИ ДОБИ", leftX, y + 12);
+    ctx.textAlign = "right";
+    ctx.fillText(formatIntervalCount(intervals.length), leftX + innerW, y + 12);
+    ctx.textAlign = "left";
+    y += listHeaderH;
+
+    if (intervals.length === 0) {
+      drawRoundedRectPath(ctx, leftX, y, innerW, 46, 12);
+      ctx.fillStyle = "#1D1D22";
+      ctx.fill();
+      ctx.fillStyle = "#7C776E";
+      ctx.font = "600 12px sans-serif";
+      ctx.fillText("Графік на цей день ще не опубліковано", leftX + 14, y + 27);
+      y += 48;
+    } else {
+      const colGap = 8;
+      const cellW = cols === 2 ? (innerW - colGap) / 2 : innerW;
+      for (let i = 0; i < intervals.length; i += 1) {
+        const item = intervals[i];
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const ix = leftX + col * (cellW + colGap);
+        const iy = y + row * (rowH + rowGap);
+
+        drawRoundedRectPath(ctx, ix, iy, cellW, rowH, 11);
+        ctx.fillStyle = item.status === "off" ? "rgba(217, 95, 82, 0.14)" : "#1D1D22";
+        ctx.fill();
+        ctx.strokeStyle = item.status === "off"
+          ? "rgba(217, 95, 82, 0.34)"
+          : "rgba(249, 209, 133, 0.10)";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(ix + 14, iy + 22, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = item.status === "on" ? "#58B478" : item.status === "off" ? "#D95F52" : "#DDA35A";
+        ctx.fill();
+
+        ctx.fillStyle = "#EAE6DF";
+        ctx.font = "700 12px sans-serif";
+        ctx.fillText(`${formatTime(item.start)} — ${formatTime(item.end, true)}`, ix + 24, iy + 19);
+
+        ctx.fillStyle = "#9E988E";
+        ctx.font = "600 10px sans-serif";
+        ctx.fillText(
+          `${formatDuration(item.end - item.start)} · ${statusLabels[item.status] || statusLabels.unknown}`,
+          ix + 24,
+          iy + 34
+        );
+      }
+      y += listH;
+    }
+
+    y += 18;
+    ctx.fillStyle = "rgba(249, 209, 133, 0.10)";
+    ctx.fillRect(leftX, y, innerW, 1);
+
+    ctx.fillStyle = "#7C776E";
+    ctx.font = "600 10px sans-serif";
+    ctx.fillText("Джерело: Хмельницькобленерго", leftX, y + 22);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#DDA35A";
+    ctx.fillText("kub-corporation.github.io/runa", leftX + innerW, y + 22);
+    ctx.textAlign = "left";
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise((resolve) => {
+      if (typeof canvas.toBlob === "function") {
+        canvas.toBlob((b) => resolve(b), "image/png");
+      } else {
+        resolve(null);
+      }
+    });
+    return { dataUrl, blob };
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   async function shareSchedule() {
     const schedule = readDaySchedule(state.day);
+    const clock = currentKyivClock();
     const intervals = schedule.published
       ? schedule.intervals.map((item) =>
         `${formatTime(item.start)}–${formatTime(item.end, true)} ${statusLabels[item.status] || statusLabels.unknown}`
@@ -1258,10 +1630,38 @@
     ].join("\n");
 
     try {
+      const rendered = await renderScheduleCardPng(schedule, clock);
+
+      if (rendered?.dataUrl && typeof window.RunaNative?.shareImage === "function") {
+        window.RunaNative.shareImage(rendered.dataUrl, "Runa — графік", text);
+        return;
+      }
       if (typeof window.RunaNative?.shareText === "function") {
         window.RunaNative.shareText("Runa — графік", text);
         return;
       }
+
+      if (rendered?.blob && typeof navigator.share === "function" && typeof File === "function") {
+        const file = new File([rendered.blob], "runa-schedule.png", { type: "image/png" });
+        if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "Runa — графік", text });
+          return;
+        }
+      }
+
+      if (rendered?.blob) {
+        downloadBlob(rendered.blob, "runa-schedule.png");
+        if (navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            // Optional clipboard copy alongside download.
+          }
+        }
+        showToast("Картинку графіка збережено");
+        return;
+      }
+
       if (typeof navigator.share === "function") {
         await navigator.share({ text });
         return;

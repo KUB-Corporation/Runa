@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import kotlin.math.max
 import kotlin.math.min
@@ -91,6 +93,7 @@ internal object RunaTimelineRenderer {
     val widthPx = max(1, (widthDp * scale).roundToInt())
     val heightPx = max(1, (heightDp * scale).roundToInt())
     val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    bitmap.eraseColor(Color.TRANSPARENT)
     val canvas = Canvas(bitmap).apply { scale(scale, scale) }
     val width = widthDp.toFloat()
     val height = heightDp.toFloat()
@@ -103,9 +106,6 @@ internal object RunaTimelineRenderer {
 
     canvas.save()
     canvas.clipPath(clip)
-
-    paint.color = Color.parseColor("#2A2A31")
-    canvas.drawRoundRect(bounds, radius, radius, paint)
 
     val nowCal = RunaTimelineModel.kyivCalendar()
     val todayDate = RunaTimelineModel.formatKyivDate(nowCal)
@@ -124,36 +124,41 @@ internal object RunaTimelineRenderer {
           RunaTimelineModel.SlotStatus.ON -> Color.parseColor("#58B478")
           RunaTimelineModel.SlotStatus.OFF -> Color.parseColor("#D95F52")
           RunaTimelineModel.SlotStatus.POSSIBLE -> Color.parseColor("#DDA35A")
-          RunaTimelineModel.SlotStatus.UNKNOWN -> Color.parseColor("#4A4A52")
+          RunaTimelineModel.SlotStatus.UNKNOWN -> Color.argb(90, 140, 140, 150)
         }
         val left = width * seg.vStartFrac
         val right = width * seg.vEndFrac
         canvas.drawRect(left, 0f, right, height, paint)
       }
 
-      // Crisp separator strictly at state transitions (never hourly grid cells)
-      paint.color = Color.parseColor("#0F0F11")
-      val seamHalf = 0.85f
+      // Transparent cutout separator strictly at state transitions (zero black bars)
+      val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      }
+      val seamHalf = 0.8f
       for (i in 1 until visualSegments.size) {
         val prev = visualSegments[i - 1]
         val curr = visualSegments[i]
         if (prev.status != curr.status || curr.start > prev.end) {
           val seamX = width * curr.vStartFrac
-          canvas.drawRect(seamX - seamHalf, 0f, seamX + seamHalf, height, paint)
+          canvas.drawRect(seamX - seamHalf, 0f, seamX + seamHalf, height, clearPaint)
         }
       }
+    } else {
+      paint.color = Color.argb(72, 140, 140, 150)
+      canvas.drawRoundRect(bounds, radius, radius, paint)
     }
 
-    canvas.restore()
-
-    // Crisp vertical current-time line ("Зараз") interpolated inside active visual segment
+    // Crisp vertical current-time line ("Зараз") clipped inside the capsule
     val markerFrac = interpolateVisualFrac(visualSegments, minuteNow)
     val markerX = (width * markerFrac).coerceIn(2f, width - 2f)
-    paint.color = Color.parseColor("#0F0F11")
-    canvas.drawRect(markerX - 1.6f, 0f, markerX + 1.6f, height, paint)
+    paint.color = Color.argb(150, 20, 20, 24)
+    canvas.drawRect(markerX - 1.5f, 0f, markerX + 1.5f, height, paint)
 
-    paint.color = Color.parseColor("#F9D185")
-    canvas.drawRect(markerX - 0.85f, 0f, markerX + 0.85f, height, paint)
+    paint.color = Color.parseColor("#FFFFFF")
+    canvas.drawRect(markerX - 0.8f, 0f, markerX + 0.8f, height, paint)
+
+    canvas.restore()
 
     return bitmap
   }

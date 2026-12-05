@@ -1,25 +1,16 @@
-html {
-  scrollbar-color: #2A2A32 #0F0F11;
-  scrollbar-width: thin;
+html,
+body,
+.sheet-dialog {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #0F0F11;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #27272E;
-  border-radius: 999px;
-  border: 2px solid #0F0F11;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #3A3A44;
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.sheet-dialog::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 body {

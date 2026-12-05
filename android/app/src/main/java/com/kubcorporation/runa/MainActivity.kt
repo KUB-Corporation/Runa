@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -11,16 +12,19 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 
 class MainActivity : Activity() {
   companion object {
@@ -84,6 +88,8 @@ class MainActivity : Activity() {
     webView.settings.setSupportZoom(false)
     webView.settings.builtInZoomControls = false
     webView.settings.displayZoomControls = false
+    webView.isVerticalScrollBarEnabled = false
+    webView.isHorizontalScrollBarEnabled = false
     webView.addJavascriptInterface(RunaNativeBridge(this), "RunaNative")
 
     val queue = RunaPrefs.selectedQueue(this)
@@ -241,6 +247,43 @@ class MainActivity : Activity() {
           requestNotifications()
         } else {
           RunaNotifications.showTestNotification(context, RunaPrefs.selectedQueue(context))
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun shareImage(base64Png: String, title: String, text: String) {
+      runOnUiThread {
+        try {
+          val pureBase64 = base64Png.substringAfter("base64,", base64Png)
+          val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+          val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+          val imageFile = File(sharedDir, "runa-schedule.png")
+          imageFile.writeBytes(bytes)
+
+          val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            imageFile
+          )
+          val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+            if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+            clipData = ClipData.newRawUri("Runa Schedule", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          val chooserTitle = title.ifBlank { "Поділитися графіком" }
+          val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+            if (context !is Activity) {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          context.startActivity(chooser)
+        } catch (_: Exception) {
+          shareText(title, text)
         }
       }
     }
