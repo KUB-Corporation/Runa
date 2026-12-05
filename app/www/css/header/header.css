@@ -4,7 +4,7 @@
   justify-content: space-between;
   gap: 12px;
   padding-top: calc(14px + max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px)));
-  padding-bottom: 14px;
+  padding-bottom: 16px;
 }
 
 .logo {
@@ -58,13 +58,17 @@
   transition:
     transform var(--dur-fast) var(--ease-spring),
     background-color var(--dur-fast) var(--ease-smooth),
-    border-color var(--dur-fast) var(--ease-smooth);
+    border-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth);
 }
 
-.queue-pill:hover,
-.icon-button:hover {
-  background: var(--bg-surface-hover);
-  border-color: var(--line-strong);
+@media (hover: hover) and (pointer: fine) {
+  .queue-pill:hover,
+  .icon-button:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--line-strong);
+    color: var(--text-main);
+  }
 }
 
 .queue-pill {
@@ -115,7 +119,8 @@
 
 .icon-button:focus-visible,
 .queue-pill:focus-visible,
-.queue-option:focus-visible {
+.queue-option:focus-visible,
+.dialog-close-btn:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -126,6 +131,7 @@
 }
 
 .hero-refresh-btn.refreshing .refresh-icon,
+.sync-refresh-btn.refreshing .refresh-icon,
 .refresh-icon.refreshing {
   animation: refresh-spin 420ms var(--ease-smooth);
 }
@@ -136,11 +142,13 @@
   }
 }
 
-.queue-dialog {
+.sheet-dialog {
   position: fixed;
   inset: auto 0 0;
   width: min(100%, var(--container-max-width));
-  max-width: var(--container-max-width);
+  max-width: 560px;
+  max-height: 90dvh;
+  overflow-y: auto;
   margin: 0 auto;
   padding: 12px 20px calc(24px + max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px)));
   border: 1px solid var(--line-soft);
@@ -157,30 +165,30 @@
     visibility var(--dur-normal) linear;
 }
 
-.queue-dialog[open] {
+.sheet-dialog[open] {
   visibility: visible;
   pointer-events: auto;
   animation: sheet-enter 280ms var(--ease-spring) both;
 }
 
-.queue-dialog[open].is-closing {
+.sheet-dialog[open].is-closing {
   animation: sheet-exit 200ms ease-in both;
   pointer-events: none;
 }
 
-.queue-dialog.dragging {
+.sheet-dialog.dragging {
   transition: none;
 }
 
-.queue-dialog::backdrop {
+.sheet-dialog::backdrop {
   background: var(--backdrop);
 }
 
-.queue-dialog[open]::backdrop {
+.sheet-dialog[open]::backdrop {
   animation: backdrop-enter 200ms ease-out both;
 }
 
-.queue-dialog[open].is-closing::backdrop {
+.sheet-dialog[open].is-closing::backdrop {
   animation: backdrop-exit 200ms ease-in both;
 }
 
@@ -202,6 +210,28 @@
   }
   to {
     transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes modal-enter {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes modal-exit {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.96);
     opacity: 0;
   }
 }
@@ -241,7 +271,27 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.dialog-close-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-surface-2);
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1;
+  transition: background-color var(--dur-fast) var(--ease-smooth), color var(--dur-fast) var(--ease-smooth);
+}
+
+.dialog-close-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-main);
 }
 
 .eyebrow {
@@ -281,8 +331,11 @@
     border-color var(--dur-fast) var(--ease-smooth);
 }
 
-.queue-option:hover {
-  background: var(--bg-surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .queue-option:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--line-strong);
+  }
 }
 
 .queue-option:active {
@@ -295,11 +348,38 @@
   color: var(--accent);
 }
 
-@media (min-width: 600px) {
-  .queue-dialog {
-    bottom: 18px;
-    border-bottom: 1px solid var(--line-soft);
-    border-radius: 22px;
+/* Tablet & Desktop: centered modal instead of mobile bottom sheet */
+@media (min-width: 768px) {
+  .sheet-dialog {
+    inset: 0;
+    margin: auto;
+    width: min(calc(100% - 48px), 500px);
+    max-width: 500px;
+    height: fit-content;
+    padding: 22px 24px 24px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+
+  .sheet-dialog[open] {
+    animation: modal-enter 200ms var(--ease-spring) both;
+  }
+
+  .sheet-dialog[open].is-closing {
+    animation: modal-exit 160ms ease-in both;
+  }
+
+  .sheet-handle {
+    display: none;
+  }
+
+  .dialog-close-btn {
+    display: grid;
+  }
+
+  .queue-grid {
+    grid-template-columns: repeat(6, 1fr);
   }
 }
 

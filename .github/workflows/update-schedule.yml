@@ -1,0 +1,70 @@
+name: Update outage schedule
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-schedule
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+
+      - name: Install scraper dependencies
+        run: npm ci --prefix scripts
+
+      - name: Fetch schedule from hoe.com.ua
+        run: npm --prefix scripts run update
+
+      - name: Validate status.json
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          for (const file of ['status.json', 'app/www/status.json', 'android/app/src/main/assets/www/status.json']) {
+            const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (!data || typeof data !== 'object' || !data.queues || !data.updatedAt) {
+              throw new Error(`Invalid schedule file: ${file}`);
+            }
+          }
+          NODE
+
+      - name: Commit updated schedule
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git config user.name "$GIT_AUTHOR_NAME"
+          git config user.email "$GIT_AUTHOR_EMAIL"
+
+          git add status.json app/www/status.json android/app/src/main/assets/www/status.json
+
+          if git diff --cached --quiet; then
+            echo "No schedule changes to commit."
+            exit 0
+          fi
+
+          git diff --cached --stat
+          git commit -m "Update outage schedule"
+          git pull --rebase origin main
+          git push origin HEAD:main

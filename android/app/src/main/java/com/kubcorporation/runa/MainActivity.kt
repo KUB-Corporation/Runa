@@ -28,8 +28,10 @@ class MainActivity : Activity() {
   }
 
   private lateinit var webView: WebView
-  private var lastTopInsetPx = 0
-  private var lastBottomInsetPx = 0
+  private var lastTopInsetDp = 0
+  private var lastRightInsetDp = 0
+  private var lastBottomInsetDp = 0
+  private var lastLeftInsetDp = 0
 
   private val statusReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -55,10 +57,14 @@ class MainActivity : Activity() {
     setContentView(webView)
 
     ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
-      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      val bars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      )
       val density = resources.displayMetrics.density.coerceAtLeast(1f)
-      lastTopInsetPx = (bars.top / density).toInt()
-      lastBottomInsetPx = (bars.bottom / density).toInt()
+      lastTopInsetDp = (bars.top / density).toInt()
+      lastRightInsetDp = (bars.right / density).toInt()
+      lastBottomInsetDp = (bars.bottom / density).toInt()
+      lastLeftInsetDp = (bars.left / density).toInt()
       pushNativeInsets()
       insets
     }
@@ -71,6 +77,8 @@ class MainActivity : Activity() {
     }
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
+    webView.settings.useWideViewPort = true
+    webView.settings.loadWithOverviewMode = true
     webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
     webView.settings.mediaPlaybackRequiresUserGesture = false
     webView.settings.setSupportZoom(false)
@@ -121,8 +129,10 @@ class MainActivity : Activity() {
       (function(){
         var root = document.documentElement;
         if (!root) return;
-        root.style.setProperty('--native-inset-top', '${lastTopInsetPx}px');
-        root.style.setProperty('--native-inset-bottom', '${lastBottomInsetPx}px');
+        root.style.setProperty('--native-inset-top', '${lastTopInsetDp}px');
+        root.style.setProperty('--native-inset-right', '${lastRightInsetDp}px');
+        root.style.setProperty('--native-inset-bottom', '${lastBottomInsetDp}px');
+        root.style.setProperty('--native-inset-left', '${lastLeftInsetDp}px');
       })();
     """.trimIndent()
     webView.post { webView.evaluateJavascript(js, null) }
@@ -217,6 +227,22 @@ class MainActivity : Activity() {
     @JavascriptInterface
     fun refreshStatus() {
       RunaSyncWorker.enqueueRefresh(context)
+    }
+
+    @JavascriptInterface
+    fun forceSyncNow() {
+      RunaSyncWorker.enqueueRefresh(context)
+    }
+
+    @JavascriptInterface
+    fun sendTestNotification() {
+      runOnUiThread {
+        if (!RunaNotifications.canPost(context)) {
+          requestNotifications()
+        } else {
+          RunaNotifications.showTestNotification(context, RunaPrefs.selectedQueue(context))
+        }
+      }
     }
 
     @JavascriptInterface

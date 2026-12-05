@@ -28,6 +28,28 @@ object RunaNotifications {
   private const val REMINDER_ID = 3103
   private const val TOMORROW_ID = 3104
   private const val POWER_EVENT_ID = 3105
+  private const val TEST_ID = 3106
+
+  fun showTestNotification(context: Context, queue: String?) {
+    if (!canPost(context)) return
+    ensureChannels(context)
+
+    val queueSuffix = queue?.takeIf { it.isNotBlank() }?.let { " · Черга $it" } ?: ""
+    val title = "Runa · Тестове сповіщення$queueSuffix"
+    val body = "Сповіщення про графіки та події світла налаштовані й працюють."
+
+    val notification = NotificationCompat.Builder(context, CHANGED_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setContentIntent(launchIntent(context, TEST_ID))
+      .setCategory(NotificationCompat.CATEGORY_STATUS)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setShowWhen(true)
+      .build()
+    NotificationManagerCompat.from(context).notify(TEST_ID, notification)
+  }
 
   fun showTomorrowPublished(context: Context, queue: String, summary: String) {
     if (!canPost(context)) return

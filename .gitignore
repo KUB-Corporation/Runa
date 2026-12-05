@@ -2,6 +2,9 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+node_modules/
+scripts/node_modules/
+dist/
 .DS_Store
 Thumbs.db
 .gradle-temp/

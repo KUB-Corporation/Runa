@@ -107,6 +107,85 @@
   outline-offset: 2px;
 }
 
+.settings-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.settings-action-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth);
+}
+
+.settings-action-btn.primary {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .settings-action-btn:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--line-strong);
+  }
+}
+
+.settings-action-btn:active {
+  transform: scale(0.97);
+}
+
+.diagnostics-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.diag-row span {
+  color: var(--muted);
+}
+
+.diag-row strong {
+  color: var(--text-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.diag-row a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.diag-row a:hover {
+  text-decoration: underline;
+}
+
 .source-note {
   margin: 2px 0 0;
   color: var(--muted);
@@ -117,7 +196,7 @@
 
 .toast {
   position: fixed;
-  z-index: 20;
+  z-index: 25;
   right: 16px;
   bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px)));
   left: 16px;
@@ -142,4 +221,10 @@
 .toast.show {
   transform: translateY(0);
   opacity: 1;
+}
+
+@media (max-width: 440px) {
+  .settings-actions {
+    grid-template-columns: 1fr;
+  }
 }

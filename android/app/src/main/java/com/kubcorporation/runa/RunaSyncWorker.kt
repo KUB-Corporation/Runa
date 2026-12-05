@@ -26,26 +26,11 @@ class RunaSyncWorker(
 ) : CoroutineWorker(appContext, params) {
   override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
     try {
-      val baseUrl = applicationContext.getString(R.string.status_url)
-      val requestUrl = "$baseUrl?t=${System.currentTimeMillis()}"
-      val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 12_000
-        readTimeout = 15_000
-        requestMethod = "GET"
-        useCaches = false
-        setRequestProperty("Accept", "application/json")
-        setRequestProperty("Cache-Control", "no-cache, no-store")
-        setRequestProperty("Pragma", "no-cache")
-      }
-      val json = try {
-        val httpStatus = connection.responseCode
-        if (httpStatus !in 200..299) {
-          throw IllegalStateException("Status endpoint returned HTTP $httpStatus")
-        }
-        connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-      } finally {
-        connection.disconnect()
-      }
+      val urls = listOf(
+        applicationContext.getString(R.string.status_url),
+        applicationContext.getString(R.string.status_url_fallback)
+      )
+      val json = fetchFromFirstAvailableUrl(urls)
 
       processFetchedJson(applicationContext, json, manual = inputData.getBoolean("manual", false))
       schedulePeakSync(applicationContext, json, RunaPrefs.selectedQueue(applicationContext))
@@ -58,6 +43,35 @@ class RunaSyncWorker(
       Log.e(TAG, "Schedule refresh failed", error)
       Result.retry()
     }
+  }
+
+  private fun fetchFromFirstAvailableUrl(urls: List<String>): String {
+    var lastError: Exception? = null
+    for (baseUrl in urls) {
+      if (baseUrl.isBlank()) continue
+      val requestUrl = "$baseUrl?t=${System.currentTimeMillis()}"
+      val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 12_000
+        readTimeout = 15_000
+        requestMethod = "GET"
+        useCaches = false
+        setRequestProperty("Accept", "application/json")
+        setRequestProperty("Cache-Control", "no-cache, no-store")
+        setRequestProperty("Pragma", "no-cache")
+      }
+      try {
+        val httpStatus = connection.responseCode
+        if (httpStatus !in 200..299) {
+          throw IllegalStateException("Status endpoint $baseUrl returned HTTP $httpStatus")
+        }
+        return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+      } catch (err: Exception) {
+        lastError = err
+      } finally {
+        connection.disconnect()
+      }
+    }
+    throw lastError ?: IllegalStateException("No valid status endpoint available")
   }
 
   companion object {

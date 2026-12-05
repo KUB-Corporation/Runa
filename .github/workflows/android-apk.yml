@@ -55,13 +55,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES_FILE="$(mktemp)"
+          {
+            echo "## Runa Android APK (${SHORT_SHA})"
+            echo ""
+            echo "Офіційна збірка нативного Android-додатка **Runa** (\`com.kubcorporation.runa\`) для смартфонів та планшетів."
+            echo ""
+            echo "### Що нового"
+            echo "- Адаптивний інтерфейс для смартфонів, планшетів (портретний, альбомний, Split-Screen) та ПК."
+            echo "- Автономне оновлення графіків безпосередньо з \`hoe.com.ua\` кожні 5 хвилин."
+            echo "- Швидка синхронізація при розблокуванні екрана, поверненні в додаток та в пікові години \`14:00–23:00\`."
+            echo "- Сповіщення про графік на завтра, зміни розкладу, події світла та нагадування за 15 хвилин."
+            echo "- Кнопка ручного оновлення, тестове сповіщення та діагностика в налаштуваннях."
+            echo ""
+            echo "### Встановлення"
+            echo "1. Завантажте **Runa-latest.apk** нижче."
+            echo "2. Відкрийте файл на Android-пристрої та дозвольте встановлення з цього джерела."
+            echo "3. Вебверсія також доступна на [kub-corporation.github.io/runa](https://kub-corporation.github.io/runa/)."
+          } > "$NOTES_FILE"
+
           if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release edit latest --repo "${{ github.repository }}" --title "Runa latest" --notes-file "$NOTES_FILE"
             gh release upload latest dist/Runa-latest.apk --clobber --repo "${{ github.repository }}"
           else
             gh release create latest dist/Runa-latest.apk \
               --repo "${{ github.repository }}" \
               --title "Runa latest" \
-              --notes "Найсвіжіша збірка Runa APK (${GITHUB_SHA::7})."
+              --notes-file "$NOTES_FILE"
           fi
 
       - name: Upload APK artifact

@@ -46,7 +46,7 @@
 
   /* Component tokens */
   --dialog-bg: #151518;
-  --backdrop: rgba(8, 8, 10, 0.68);
+  --backdrop: rgba(8, 8, 10, 0.72);
   --handle: rgba(234, 230, 223, 0.22);
   --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.34);
   --shadow-dialog: 0 -18px 48px rgba(0, 0, 0, 0.56);
@@ -64,10 +64,12 @@
   --min-app-width: 320px;
   --container-inline: 28px;
   --container-inline-small: 22px;
-  --container-max-width: 540px;
+  --container-max-width: 560px;
   --container-padding-bottom: 28px;
   --native-inset-top: 0px;
+  --native-inset-right: 0px;
   --native-inset-bottom: 0px;
+  --native-inset-left: 0px;
 
   --radius-sm: 10px;
   --radius-md: 14px;

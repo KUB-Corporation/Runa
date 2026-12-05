@@ -1,5 +1,9 @@
 (() => {
   const toast = document.getElementById("toast");
+  const forceSyncBtn = document.getElementById("forceSyncBtn");
+  const testNotifyBtn = document.getElementById("testNotifyBtn");
+  const diagLastSync = document.getElementById("diagLastSync");
+  const diagVersion = document.getElementById("diagVersion");
   let toastTimer = 0;
 
   function showToast(message) {
@@ -10,6 +14,10 @@
     toastTimer = window.setTimeout(() => {
       toast.classList.remove("show");
     }, 2300);
+  }
+
+  if (diagVersion) {
+    diagVersion.textContent = window.RUNA_CONFIG?.APP_VERSION || "1.1.0";
   }
 
   const settingsConfig = [
@@ -78,4 +86,54 @@
       showToast(enabled ? cfg.onMessage : cfg.offMessage);
     });
   }
+
+  if (forceSyncBtn) {
+    forceSyncBtn.addEventListener("click", () => {
+      try {
+        if (typeof window.RunaNative?.forceSyncNow === "function") {
+          window.RunaNative.forceSyncNow();
+        } else {
+          window.RunaNative?.refreshStatus?.();
+        }
+      } catch {
+        // Ignore bridge errors.
+      }
+      window.dispatchEvent(new CustomEvent("runa:refresh", { detail: { manual: true } }));
+    });
+  }
+
+  if (testNotifyBtn) {
+    testNotifyBtn.addEventListener("click", async () => {
+      try {
+        if (typeof window.RunaNative?.sendTestNotification === "function") {
+          window.RunaNative.sendTestNotification();
+          showToast("Тестове сповіщення надіслано");
+          return;
+        }
+        if (typeof window.Notification === "function") {
+          let permission = window.Notification.permission;
+          if (permission === "default") {
+            permission = await window.Notification.requestPermission();
+          }
+          if (permission === "granted") {
+            new window.Notification("Runa · Тестове сповіщення", {
+              body: "Система сповіщень працює коректно.",
+              icon: "icon/logo.png"
+            });
+            showToast("Тестове сповіщення надіслано");
+            return;
+          }
+        }
+      } catch {
+        // Fall back to toast below.
+      }
+      showToast("Тестове сповіщення: система готова");
+    });
+  }
+
+  window.addEventListener("runa:sync-meta", (event) => {
+    if (!diagLastSync) return;
+    const text = event.detail?.lastSyncText;
+    if (text) diagLastSync.textContent = text;
+  });
 })();

@@ -1,5 +1,8 @@
 (() => {
   const STATUS_URL = window.RUNA_CONFIG?.STATUS_URL;
+  const STATUS_URLS = Array.isArray(window.RUNA_CONFIG?.STATUS_URLS) && window.RUNA_CONFIG.STATUS_URLS.length
+    ? window.RUNA_CONFIG.STATUS_URLS
+    : (STATUS_URL ? [STATUS_URL] : []);
   const STORAGE_KEY = "runa.schedule.v1";
   const HISTORY_KEY = "runa.schedule.days.v1";
   const QUEUE_NAMES = Array.from({ length: 6 }, (_, index) => [
@@ -58,6 +61,22 @@
     intervalsSection: document.getElementById("intervalsSection"),
     intervalCount: document.getElementById("intervalCount"),
     intervalList: document.getElementById("intervalList"),
+    timelineTooltip: document.getElementById("timelineTooltip"),
+    syncStatusText: document.getElementById("syncStatusText"),
+    syncRefreshButton: document.getElementById("syncRefreshButton"),
+    ptrIndicator: document.getElementById("ptrIndicator"),
+    ptrText: document.getElementById("ptrText"),
+    tomorrowDesktopSection: document.getElementById("tomorrowDesktopSection"),
+    tomorrowDesktopDate: document.getElementById("tomorrowDesktopDate"),
+    tomorrowDesktopBalance: document.getElementById("tomorrowDesktopBalance"),
+    tomorrowDesktopEmpty: document.getElementById("tomorrowDesktopEmpty"),
+    tomorrowDesktopContent: document.getElementById("tomorrowDesktopContent"),
+    tomorrowTimelineWrap: document.getElementById("tomorrowTimelineWrap"),
+    tomorrowTopLabels: document.getElementById("tomorrowTopLabels"),
+    tomorrowTrackArea: document.getElementById("tomorrowTrackArea"),
+    tomorrowTimeline: document.getElementById("tomorrowTimeline"),
+    tomorrowHourLabels: document.getElementById("tomorrowHourLabels"),
+    tomorrowIntervalList: document.getElementById("tomorrowIntervalList"),
     sourceNote: document.getElementById("sourceNote"),
     toast: document.getElementById("toast")
   };
@@ -75,7 +94,8 @@
     lastRenderedKyivDate: null,
     nowMarkerEl: null,
     visualSegments: [],
-    boundaryItems: []
+    boundaryItems: [],
+    tomorrowBoundaryItems: []
   };
 
   const dayOffsets = {
@@ -631,20 +651,17 @@
     return items;
   }
 
-  function layoutHourLabels() {
-    if (!elements.hourLabels) return;
-    const bottomContainer = elements.hourLabels;
-    const topContainer = elements.timelineTopLabels;
+  function layoutLabelsFor(bottomContainer, topContainer, wrapEl, trackEl, items) {
+    if (!bottomContainer) return;
     bottomContainer.replaceChildren();
     if (topContainer) topContainer.replaceChildren();
 
-    const items = state.boundaryItems;
     if (!items || items.length === 0) {
-      if (elements.timelineWrap) elements.timelineWrap.classList.remove("has-top-labels");
+      if (wrapEl) wrapEl.classList.remove("has-top-labels");
       return;
     }
 
-    const width = bottomContainer.clientWidth || elements.timeline?.clientWidth || 300;
+    const width = bottomContainer.clientWidth || trackEl?.clientWidth || 300;
     const gap = 6;
     const measured = items.map((item) => {
       const el = document.createElement("span");
@@ -731,8 +748,27 @@
     if (topContainer) {
       appendPlaced(topContainer, topRow);
     }
-    if (elements.timelineWrap) {
-      elements.timelineWrap.classList.toggle("has-top-labels", topRow.length > 0);
+    if (wrapEl) {
+      wrapEl.classList.toggle("has-top-labels", topRow.length > 0);
+    }
+  }
+
+  function layoutHourLabels() {
+    layoutLabelsFor(
+      elements.hourLabels,
+      elements.timelineTopLabels,
+      elements.timelineWrap,
+      elements.timeline,
+      state.boundaryItems
+    );
+    if (elements.tomorrowHourLabels && state.tomorrowBoundaryItems.length > 0) {
+      layoutLabelsFor(
+        elements.tomorrowHourLabels,
+        elements.tomorrowTopLabels,
+        elements.tomorrowTimelineWrap,
+        elements.tomorrowTimeline,
+        state.tomorrowBoundaryItems
+      );
     }
   }
 
@@ -774,10 +810,17 @@
       const changed = changedSet.has(`${segmentData.start}-${segmentData.end}`);
       const phase = intervalPhase(schedule.day, segmentData, nowMinute);
       const seamClass = index > 0 ? " has-seam" : "";
+      const centerPct = (segmentData.vStartPct + segmentData.vEndPct) / 2;
+      const durationStr = formatDuration(segmentData.end - segmentData.start);
+      const stateLabel = (statusLabels[segmentData.status] || statusLabels.unknown).toLowerCase();
+      const tooltipText = `${formatTime(segmentData.start)} – ${formatTime(segmentData.end, true)} · ${durationStr} ${stateLabel}`;
+
       segment.className = `timeline-segment ${segmentData.status} is-${phase}${seamClass}${changed ? " changed" : ""}`;
       segment.style.left = `${segmentData.vStartPct.toFixed(4)}%`;
       segment.style.width = `${(segmentData.vEndPct - segmentData.vStartPct).toFixed(4)}%`;
-      segment.title = `${formatTime(segmentData.start)} — ${formatTime(segmentData.end, true)}`;
+      segment.title = tooltipText;
+      segment.addEventListener("mouseenter", () => showSegmentTooltip(tooltipText, centerPct));
+      segment.addEventListener("mouseleave", hideSegmentTooltip);
       elements.timeline.append(segment);
     }
 
@@ -799,6 +842,78 @@
     elements.timelineEmpty.hidden = true;
   }
 
+  function showSegmentTooltip(text, centerPct) {
+    if (!elements.timelineTooltip) return;
+    elements.timelineTooltip.textContent = text;
+    elements.timelineTooltip.style.left = `${Math.max(12, Math.min(88, centerPct)).toFixed(2)}%`;
+    elements.timelineTooltip.hidden = false;
+  }
+
+  function hideSegmentTooltip() {
+    if (!elements.timelineTooltip) return;
+    elements.timelineTooltip.hidden = true;
+  }
+
+  function buildIntervalRow(interval, changedIntervals, index, day, nowMinute) {
+    const row = document.createElement("div");
+    const previousInterval = changedIntervals.get(index);
+    const changed = changedIntervals.has(index);
+    const phase = intervalPhase(day, interval, nowMinute);
+    row.className = `interval-row ${interval.status} is-${phase}${changed ? " changed" : ""}`;
+
+    const time = document.createElement("div");
+    time.className = "interval-time";
+
+    const rangeRow = document.createElement("div");
+    rangeRow.className = "interval-range-row";
+
+    const currentTime = document.createElement("span");
+    currentTime.className = "interval-time-current";
+    currentTime.textContent = `${formatTime(interval.start)} — ${formatTime(interval.end, true)}`;
+    rangeRow.append(currentTime);
+
+    const duration = document.createElement("span");
+    duration.className = "interval-duration";
+    duration.textContent = formatDuration(interval.end - interval.start);
+    rangeRow.append(duration);
+
+    time.append(rangeRow);
+
+    if (previousInterval) {
+      const prevTime = document.createElement("span");
+      prevTime.className = "interval-time-previous";
+      prevTime.textContent = `було ${formatTime(previousInterval.start)} — ${formatTime(previousInterval.end, true)}`;
+      time.append(prevTime);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "interval-meta";
+
+    if (phase === "current") {
+      const nowBadge = document.createElement("span");
+      nowBadge.className = "interval-now-badge";
+      nowBadge.textContent = "Зараз";
+      meta.append(nowBadge);
+    }
+
+    if (changed) {
+      const badge = document.createElement("span");
+      badge.className = "interval-change-badge";
+      badge.textContent = "Змінено";
+      meta.append(badge);
+    }
+
+    const stateLabel = document.createElement("span");
+    stateLabel.className = "interval-state";
+    const dot = document.createElement("i");
+    dot.setAttribute("aria-hidden", "true");
+    stateLabel.append(dot, document.createTextNode(statusLabels[interval.status] || statusLabels.unknown));
+    meta.append(stateLabel);
+
+    row.append(time, meta);
+    return row;
+  }
+
   function renderIntervals(schedule, nowMinute) {
     elements.intervalList.replaceChildren();
     const onMinutes = schedule.intervals
@@ -814,63 +929,75 @@
     elements.intervalCount.textContent = formatIntervalCount(schedule.intervals.length);
 
     for (const [index, interval] of schedule.intervals.entries()) {
-      const row = document.createElement("div");
-      const previousInterval = schedule.changedIntervals.get(index);
-      const changed = schedule.changedIntervals.has(index);
-      const phase = intervalPhase(schedule.day, interval, nowMinute);
-      row.className = `interval-row ${interval.status} is-${phase}${changed ? " changed" : ""}`;
+      elements.intervalList.append(
+        buildIntervalRow(interval, schedule.changedIntervals, index, schedule.day, nowMinute)
+      );
+    }
+  }
 
-      const time = document.createElement("div");
-      time.className = "interval-time";
+  function renderTomorrowDesktop(nowMinute) {
+    if (!elements.tomorrowDesktopSection) return;
+    if (state.day !== "today" || !state.queue) {
+      elements.tomorrowDesktopSection.hidden = true;
+      state.tomorrowBoundaryItems = [];
+      return;
+    }
 
-      const rangeRow = document.createElement("div");
-      rangeRow.className = "interval-range-row";
+    elements.tomorrowDesktopSection.hidden = false;
+    const tomorrow = readDaySchedule("tomorrow");
+    if (elements.tomorrowDesktopDate) elements.tomorrowDesktopDate.textContent = tomorrow.date;
 
-      const currentTime = document.createElement("span");
-      currentTime.className = "interval-time-current";
-      currentTime.textContent = `${formatTime(interval.start)} — ${formatTime(interval.end, true)}`;
-      rangeRow.append(currentTime);
+    const hasSchedule = tomorrow.published && tomorrow.intervals.length > 0;
+    if (elements.tomorrowDesktopEmpty) elements.tomorrowDesktopEmpty.hidden = hasSchedule;
+    if (elements.tomorrowDesktopContent) elements.tomorrowDesktopContent.hidden = !hasSchedule;
 
-      const duration = document.createElement("span");
-      duration.className = "interval-duration";
-      duration.textContent = formatDuration(interval.end - interval.start);
-      rangeRow.append(duration);
+    if (!hasSchedule) {
+      if (elements.tomorrowDesktopBalance) elements.tomorrowDesktopBalance.textContent = "Очікується";
+      state.tomorrowBoundaryItems = [];
+      return;
+    }
 
-      time.append(rangeRow);
+    const onMin = tomorrow.intervals
+      .filter((i) => i.status === "on")
+      .reduce((sum, i) => sum + i.end - i.start, 0);
+    const offMin = tomorrow.intervals
+      .filter((i) => i.status === "off" || i.status === "possible")
+      .reduce((sum, i) => sum + i.end - i.start, 0);
+    if (elements.tomorrowDesktopBalance) {
+      elements.tomorrowDesktopBalance.textContent = `+${formatDuration(onMin)} / -${formatDuration(offMin)}`;
+    }
 
-      if (previousInterval) {
-        const prevTime = document.createElement("span");
-        prevTime.className = "interval-time-previous";
-        prevTime.textContent = `було ${formatTime(previousInterval.start)} — ${formatTime(previousInterval.end, true)}`;
-        time.append(prevTime);
+    const visualSegments = computeVisualSegments(tomorrow.intervals);
+    if (elements.tomorrowTimeline) {
+      elements.tomorrowTimeline.replaceChildren();
+      for (const [index, seg] of visualSegments.entries()) {
+        const el = document.createElement("span");
+        const seamClass = index > 0 ? " has-seam" : "";
+        el.className = `timeline-segment ${seg.status} is-future${seamClass}`;
+        el.style.left = `${seg.vStartPct.toFixed(4)}%`;
+        el.style.width = `${(seg.vEndPct - seg.vStartPct).toFixed(4)}%`;
+        el.title = `${formatTime(seg.start)} – ${formatTime(seg.end, true)} · ${formatDuration(seg.end - seg.start)}`;
+        elements.tomorrowTimeline.append(el);
       }
+    }
 
-      const meta = document.createElement("div");
-      meta.className = "interval-meta";
+    state.tomorrowBoundaryItems = buildBoundaryItems(visualSegments, true);
+    layoutLabelsFor(
+      elements.tomorrowHourLabels,
+      elements.tomorrowTopLabels,
+      elements.tomorrowTimelineWrap,
+      elements.tomorrowTimeline,
+      state.tomorrowBoundaryItems
+    );
 
-      if (phase === "current") {
-        const nowBadge = document.createElement("span");
-        nowBadge.className = "interval-now-badge";
-        nowBadge.textContent = "Зараз";
-        meta.append(nowBadge);
+    if (elements.tomorrowIntervalList) {
+      elements.tomorrowIntervalList.replaceChildren();
+      const emptyChanges = new Map();
+      for (const [idx, interval] of tomorrow.intervals.entries()) {
+        elements.tomorrowIntervalList.append(
+          buildIntervalRow(interval, emptyChanges, idx, "tomorrow", nowMinute)
+        );
       }
-
-      if (changed) {
-        const badge = document.createElement("span");
-        badge.className = "interval-change-badge";
-        badge.textContent = "Змінено";
-        meta.append(badge);
-      }
-
-      const stateLabel = document.createElement("span");
-      stateLabel.className = "interval-state";
-      const dot = document.createElement("i");
-      dot.setAttribute("aria-hidden", "true");
-      stateLabel.append(dot, document.createTextNode(statusLabels[interval.status] || statusLabels.unknown));
-      meta.append(stateLabel);
-
-      row.append(time, meta);
-      elements.intervalList.append(row);
     }
   }
 
@@ -1085,6 +1212,7 @@
     elements.scheduleDate.textContent = schedule.date;
     renderTimeline(schedule, clock.minuteExact);
     renderIntervals(schedule, clock.minuteExact);
+    renderTomorrowDesktop(clock.minuteExact);
 
     const updatedAt = schedule.record?.updatedAt || state.schedule?.updatedAt;
     if (elements.sourceNote) {
@@ -1158,14 +1286,58 @@
     }
   }
 
+  function setSyncStatus(text, tone = "neutral") {
+    if (elements.syncStatusText) {
+      elements.syncStatusText.textContent = text;
+      elements.syncStatusText.classList.toggle("is-error", tone === "error");
+      elements.syncStatusText.classList.toggle("is-fresh", tone === "fresh");
+    }
+    const nowText = timeFormatter.format(new Date());
+    window.dispatchEvent(new CustomEvent("runa:sync-meta", {
+      detail: { lastSyncText: `${nowText} (${text})` }
+    }));
+  }
+
+  function payloadSignature(payload) {
+    if (!payload || typeof payload !== "object") return "";
+    const copy = { ...payload };
+    delete copy.updatedAt;
+    delete copy.checkedAt;
+    return JSON.stringify(copy);
+  }
+
+  async function fetchFirstValidPayload() {
+    let lastError = null;
+    for (const baseUrl of STATUS_URLS) {
+      try {
+        const sep = baseUrl.includes("?") ? "&" : "?";
+        const response = await fetch(`${baseUrl}${sep}t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rawText = await response.text();
+        const schedule = JSON.parse(rawText);
+        if (!schedule || typeof schedule !== "object" || !schedule.queues) {
+          throw new Error("Invalid schedule JSON");
+        }
+        return { rawText, schedule };
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error("No status source available");
+  }
+
   async function fetchStatus(manual = false) {
-    if (state.refreshInProgress || !STATUS_URL) return;
+    if (state.refreshInProgress || STATUS_URLS.length === 0) return;
     state.refreshInProgress = true;
+    if (elements.syncRefreshButton) {
+      elements.syncRefreshButton.classList.add("refreshing");
+    }
     try {
-      const response = await fetch(`${STATUS_URL}?t=${Date.now()}`, { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const rawText = await response.text();
-      const schedule = JSON.parse(rawText);
+      const prevSig = payloadSignature(state.schedule);
+      const { rawText, schedule } = await fetchFirstValidPayload();
+      const nextSig = payloadSignature(schedule);
+      const changed = Boolean(prevSig && prevSig !== nextSig);
+
       state.lastFetchAt = Date.now();
       updateScheduleData(schedule);
       try {
@@ -1178,15 +1350,22 @@
       } catch {
         // Native bridge is optional.
       }
-      if (manual) showToast("Графік оновлено");
+
+      const statusMsg = !prevSig || changed ? "Оновлено щойно" : "Змін немає";
+      setSyncStatus(statusMsg, changed ? "fresh" : "neutral");
+      if (manual) showToast(changed ? "Графік оновлено" : "Змін у графіку немає");
     } catch {
+      setSyncStatus("Помилка мережі", "error");
       if (manual) {
         showToast(state.records.size > 0
           ? "Офлайн · показані збережені дані"
-          : "Не вдалося оновити");
+          : "Помилка мережі");
       }
     } finally {
       state.refreshInProgress = false;
+      if (elements.syncRefreshButton) {
+        elements.syncRefreshButton.classList.remove("refreshing");
+      }
     }
   }
 
@@ -1201,11 +1380,60 @@
     fetchStatus(manual);
   }
 
+  function setupPullToRefresh() {
+    let startY = null;
+    let pulling = false;
+    const threshold = 64;
+
+    document.addEventListener("touchstart", (event) => {
+      if (event.touches.length !== 1 || window.scrollY > 0 || state.refreshInProgress) return;
+      if (document.querySelector("dialog[open]")) return;
+      startY = event.touches[0].clientY;
+      pulling = false;
+    }, { passive: true });
+
+    document.addEventListener("touchmove", (event) => {
+      if (startY === null || event.touches.length !== 1) return;
+      if (window.scrollY > 0) {
+        startY = null;
+        if (elements.ptrIndicator) elements.ptrIndicator.classList.remove("visible", "loading");
+        return;
+      }
+      const delta = event.touches[0].clientY - startY;
+      if (delta > 16) {
+        pulling = true;
+        if (elements.ptrIndicator) elements.ptrIndicator.classList.add("visible");
+        if (elements.ptrText) {
+          elements.ptrText.textContent = delta >= threshold ? "Відпустіть для оновлення" : "Потягніть для оновлення";
+        }
+      }
+    }, { passive: true });
+
+    document.addEventListener("touchend", (event) => {
+      if (startY === null) return;
+      const endY = event.changedTouches?.[0]?.clientY ?? startY;
+      const delta = endY - startY;
+      startY = null;
+      if (pulling && delta >= threshold) {
+        if (elements.ptrIndicator) elements.ptrIndicator.classList.add("loading");
+        if (elements.ptrText) elements.ptrText.textContent = "Оновлення...";
+        refreshSchedule(true);
+        window.setTimeout(() => {
+          if (elements.ptrIndicator) elements.ptrIndicator.classList.remove("visible", "loading");
+        }, 900);
+      } else if (elements.ptrIndicator) {
+        elements.ptrIndicator.classList.remove("visible", "loading");
+      }
+      pulling = false;
+    }, { passive: true });
+  }
+
   state.queue = getSelectedQueue();
   loadRecords();
   const cached = pickFresherPayload(getNativeStatus(), getStoredStatus());
   if (cached) updateScheduleData(cached);
   render();
+  setupPullToRefresh();
   if (state.queue) fetchStatus(false);
 
   elements.yesterdayTab.addEventListener("click", () => setDay("yesterday"));
@@ -1215,7 +1443,16 @@
   if (elements.refreshButton) {
     elements.refreshButton.addEventListener("click", () => refreshSchedule(true));
   }
+  if (elements.syncRefreshButton) {
+    elements.syncRefreshButton.addEventListener("click", () => refreshSchedule(true));
+  }
   window.addEventListener("resize", layoutHourLabels);
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => layoutHourLabels());
+    if (elements.timelineTrackArea) ro.observe(elements.timelineTrackArea);
+    if (elements.tomorrowTrackArea) ro.observe(elements.tomorrowTrackArea);
+  }
+  window.addEventListener("runa:share", shareSchedule);
 
   window.addEventListener("runa:queuechange", (event) => {
     const nextQueue = event.detail?.queue;

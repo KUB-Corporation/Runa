@@ -7,9 +7,18 @@
   const queueButton = document.getElementById("queueButton");
   const queueValue = document.getElementById("queueValue");
   const queueDialog = document.getElementById("queueDialog");
+  const queueDialogClose = document.getElementById("queueDialogClose");
   const queueGrid = document.getElementById("queueGrid");
+
+  const settingsButton = document.getElementById("settingsButton");
+  const settingsDialog = document.getElementById("settingsDialog");
+  const settingsDialogClose = document.getElementById("settingsDialogClose");
+
   const refreshButton = document.getElementById("refreshButton");
-  const sheetHandle = queueDialog?.querySelector(".sheet-handle");
+  const sidebarQueueTag = document.getElementById("sidebarQueueTag");
+  const sidebarQueueButton = document.getElementById("sidebarQueueButton");
+  const sidebarRefreshButton = document.getElementById("sidebarRefreshButton");
+  const sidebarShareButton = document.getElementById("sidebarShareButton");
 
   function safeGetStorage(key) {
     try {
@@ -55,6 +64,82 @@
     return candidate;
   }
 
+  function setupSheetDialog(dialog, triggerBtn, closeBtn) {
+    if (!dialog) return { open: () => {}, close: () => {} };
+
+    const handle = dialog.querySelector(".sheet-handle");
+    let dragStartY = null;
+    let dragOffset = 0;
+
+    function open() {
+      if (dialog.open) return;
+      dialog.classList.remove("is-closing");
+      dialog.style.removeProperty("transform");
+      dialog.style.removeProperty("--sheet-offset");
+      dialog.showModal();
+    }
+
+    function close(offset = 0) {
+      if (!dialog.open || dialog.classList.contains("is-closing")) return;
+      dialog.style.setProperty("--sheet-offset", `${Math.max(0, offset)}px`);
+      dialog.classList.add("is-closing");
+    }
+
+    if (triggerBtn) triggerBtn.addEventListener("click", open);
+    if (closeBtn) closeBtn.addEventListener("click", () => close());
+
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) close();
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    dialog.addEventListener("animationend", (event) => {
+      if (event.target !== dialog || !dialog.classList.contains("is-closing")) return;
+      dialog.close();
+      dialog.classList.remove("is-closing");
+      dialog.style.removeProperty("transform");
+      dialog.style.removeProperty("--sheet-offset");
+    });
+
+    if (handle) {
+      handle.addEventListener("pointerdown", (event) => {
+        if (!dialog.open || dialog.classList.contains("is-closing")) return;
+        dragStartY = event.clientY;
+        dragOffset = 0;
+        dialog.classList.add("dragging");
+        handle.setPointerCapture(event.pointerId);
+      });
+
+      handle.addEventListener("pointermove", (event) => {
+        if (dragStartY === null) return;
+        dragOffset = Math.max(0, event.clientY - dragStartY);
+        dialog.style.transform = `translateY(${dragOffset}px)`;
+      });
+
+      const finishDrag = (event, cancelled = false) => {
+        if (dragStartY === null) return;
+        dragStartY = null;
+        dialog.classList.remove("dragging");
+        if (handle.hasPointerCapture(event.pointerId)) {
+          handle.releasePointerCapture(event.pointerId);
+        }
+        if (!cancelled && dragOffset >= 90) {
+          close(dragOffset);
+        } else {
+          dialog.style.removeProperty("transform");
+        }
+        dragOffset = 0;
+      };
+
+      handle.addEventListener("pointerup", (event) => finishDrag(event));
+      handle.addEventListener("pointercancel", (event) => finishDrag(event, true));
+    }
+
+    return { open, close };
+  }
+
   try {
     localStorage.removeItem("runa.theme");
   } catch {
@@ -62,21 +147,16 @@
   }
 
   let selectedQueue = resolveInitialQueue();
-  let dragStartY = null;
-  let dragOffset = 0;
+  const queueModal = setupSheetDialog(queueDialog, queueButton, queueDialogClose);
+  setupSheetDialog(settingsDialog, settingsButton, settingsDialogClose);
 
-  function openQueueDialog() {
-    if (!queueDialog || queueDialog.open) return;
-    queueDialog.classList.remove("is-closing");
-    queueDialog.style.removeProperty("transform");
-    queueDialog.style.removeProperty("--sheet-offset");
-    queueDialog.showModal();
+  if (sidebarQueueButton) {
+    sidebarQueueButton.addEventListener("click", () => queueModal.open());
   }
 
-  function closeQueueDialog(offset = 0) {
-    if (!queueDialog || !queueDialog.open || queueDialog.classList.contains("is-closing")) return;
-    queueDialog.style.setProperty("--sheet-offset", `${Math.max(0, offset)}px`);
-    queueDialog.classList.add("is-closing");
+  function syncQueueLabels(queue) {
+    if (queueValue) queueValue.textContent = queue || "—";
+    if (sidebarQueueTag) sidebarQueueTag.textContent = queue ? `Черга ${queue}` : "Черга —";
   }
 
   function renderQueueOptions() {
@@ -91,7 +171,7 @@
       option.setAttribute("aria-pressed", String(queue === selectedQueue));
       option.addEventListener("click", () => {
         selectedQueue = queue;
-        if (queueValue) queueValue.textContent = queue;
+        syncQueueLabels(queue);
         safeSetStorage("runa.queue", queue);
         safeSetStorage("selectedQueue", queue);
         try {
@@ -100,7 +180,7 @@
           // Ignore bridge errors.
         }
         renderQueueOptions();
-        closeQueueDialog();
+        queueModal.close();
         window.dispatchEvent(new CustomEvent("runa:queuechange", {
           detail: { queue }
         }));
@@ -109,75 +189,37 @@
     }
   }
 
-  if (queueValue) queueValue.textContent = selectedQueue || "—";
+  syncQueueLabels(selectedQueue);
   renderQueueOptions();
 
-  if (queueButton && queueDialog) {
-    queueButton.addEventListener("click", openQueueDialog);
-    queueDialog.addEventListener("click", (event) => {
-      if (event.target === queueDialog) closeQueueDialog();
-    });
-    queueDialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      closeQueueDialog();
-    });
-    queueDialog.addEventListener("animationend", (event) => {
-      if (event.target !== queueDialog || !queueDialog.classList.contains("is-closing")) return;
-      queueDialog.close();
-      queueDialog.classList.remove("is-closing");
-      queueDialog.style.removeProperty("transform");
-      queueDialog.style.removeProperty("--sheet-offset");
-    });
-  }
-
-  if (sheetHandle && queueDialog) {
-    sheetHandle.addEventListener("pointerdown", (event) => {
-      if (!queueDialog.open || queueDialog.classList.contains("is-closing")) return;
-      dragStartY = event.clientY;
-      dragOffset = 0;
-      queueDialog.classList.add("dragging");
-      sheetHandle.setPointerCapture(event.pointerId);
-    });
-
-    sheetHandle.addEventListener("pointermove", (event) => {
-      if (dragStartY === null) return;
-      dragOffset = Math.max(0, event.clientY - dragStartY);
-      queueDialog.style.transform = `translateY(${dragOffset}px)`;
-    });
-
-    const finishSheetDrag = (event, cancelled = false) => {
-      if (dragStartY === null) return;
-      dragStartY = null;
-      queueDialog.classList.remove("dragging");
-      if (sheetHandle.hasPointerCapture(event.pointerId)) {
-        sheetHandle.releasePointerCapture(event.pointerId);
-      }
-      if (!cancelled && dragOffset >= 90) {
-        closeQueueDialog(dragOffset);
-      } else {
-        queueDialog.style.removeProperty("transform");
-      }
-      dragOffset = 0;
-    };
-
-    sheetHandle.addEventListener("pointerup", (event) => finishSheetDrag(event));
-    sheetHandle.addEventListener("pointercancel", (event) => finishSheetDrag(event, true));
+  function triggerManualRefresh(btn) {
+    if (btn) {
+      btn.classList.remove("refreshing");
+      window.requestAnimationFrame(() => btn.classList.add("refreshing"));
+    }
+    window.dispatchEvent(new CustomEvent("runa:refresh", { detail: { manual: true } }));
   }
 
   if (refreshButton) {
-    refreshButton.addEventListener("click", () => {
-      refreshButton.classList.remove("refreshing");
-      window.requestAnimationFrame(() => refreshButton.classList.add("refreshing"));
-      window.dispatchEvent(new CustomEvent("runa:refresh", { detail: { manual: true } }));
-    });
+    refreshButton.addEventListener("click", () => triggerManualRefresh(refreshButton));
     refreshButton.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        refreshButton.click();
+        triggerManualRefresh(refreshButton);
       }
     });
     refreshButton.addEventListener("animationend", () => {
       refreshButton.classList.remove("refreshing");
+    });
+  }
+
+  if (sidebarRefreshButton) {
+    sidebarRefreshButton.addEventListener("click", () => triggerManualRefresh(refreshButton));
+  }
+
+  if (sidebarShareButton) {
+    sidebarShareButton.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("runa:share"));
     });
   }
 })();
