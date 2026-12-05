@@ -1,20 +1,28 @@
 .settings-card {
+  display: grid;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.settings-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-top: 23px;
-  padding: var(--settings-card-padding);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--settings-card-radius);
-  background: var(--surface);
+  padding: 13px 16px;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--line-soft);
 }
 
 .settings-copy {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 }
 
 .settings-copy strong,
@@ -24,32 +32,34 @@
 
 .settings-copy strong {
   color: var(--text-main);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .settings-copy small {
-  margin-top: 4px;
-  color: var(--settings-note-muted);
-  font-size: 10px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .settings-icon {
   display: grid;
-  width: var(--settings-icon-size);
-  height: var(--settings-icon-size);
+  width: 36px;
+  height: 36px;
   flex: none;
   place-items: center;
-  border-radius: var(--settings-icon-radius);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 19px;
 }
 
 .switch {
   position: relative;
-  width: var(--settings-switch-width);
-  height: var(--settings-switch-height);
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 44px;
   flex: none;
   cursor: pointer;
 }
@@ -62,31 +72,30 @@
 }
 
 .switch-track {
+  position: relative;
   display: block;
-  width: var(--settings-switch-width);
-  height: var(--settings-switch-height);
-  border-radius: 20px;
-  background: var(--settings-track-bg);
-  transition:
-    background var(--dur-normal) var(--ease-smooth),
-    border-color var(--dur-normal) var(--ease-smooth);
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--switch-track-bg);
+  transition: background-color var(--dur-normal) var(--ease-smooth);
 }
 
 .switch-track::after {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--settings-track-knob);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  background: var(--switch-knob);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
   transition: transform var(--dur-normal) var(--ease-spring);
   content: "";
 }
 
 .switch input:checked + .switch-track {
-  background: var(--settings-track-on);
+  background: var(--switch-track-on);
 }
 
 .switch input:checked + .switch-track::after {
@@ -95,32 +104,34 @@
 
 .switch input:focus-visible + .switch-track {
   outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 .source-note {
-  margin: 17px 0 0;
-  color: var(--settings-note-muted);
-  font-size: 9px;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 .toast {
   position: fixed;
-  z-index: 5;
+  z-index: 20;
   right: 16px;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(20px + max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px)));
   left: 16px;
   width: fit-content;
   max-width: calc(100% - 32px);
   margin: 0 auto;
   transform: translateY(12px);
-  padding: 11px 16px;
-  border: 1px solid var(--settings-toast-border);
-  border-radius: var(--header-radius);
-  background: var(--settings-toast-bg);
-  color: var(--text-main);
-  font-size: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--toast-bg);
+  color: #EAE6DF;
+  font-size: 13px;
+  font-weight: 600;
   opacity: 0;
   pointer-events: none;
   transition:

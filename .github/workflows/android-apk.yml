@@ -1,6 +1,13 @@
-name: Build Runa preview APK
+name: Build Runa APK
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "app/www/**"
+      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +38,7 @@ jobs:
         run: ./gradlew app:assembleDebug
 
       - name: Prepare APK asset
+        id: apk
         shell: bash
         run: |
           APK_PATH="$(find android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
@@ -40,39 +48,25 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          cp "$APK_PATH" dist/Runa-preview.apk
-          SHORT_SHA="${GITHUB_SHA::7}"
-          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "tag=preview-$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "apk_path=$PWD/dist/Runa-preview.apk" >> "$GITHUB_OUTPUT"
-        id: apk
+          cp "$APK_PATH" dist/Runa-latest.apk
+          echo "apk_path=$PWD/dist/Runa-latest.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Create versioned GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.apk.outputs.tag }}
-          name: Runa preview ${{ steps.apk.outputs.short_sha }}
-          prerelease: true
-          make_latest: false
-          generate_release_notes: true
-          files: dist/Runa-preview.apk
-          fail_on_unmatched_files: true
+      - name: Publish Runa-latest.apk to latest GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload latest dist/Runa-latest.apk --clobber --repo "${{ github.repository }}"
+          else
+            gh release create latest dist/Runa-latest.apk \
+              --repo "${{ github.repository }}" \
+              --title "Runa latest" \
+              --notes "Найсвіжіша збірка Runa APK (${GITHUB_SHA::7})."
+          fi
 
-      - name: Update stable preview release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: preview-latest
-          name: Runa preview
-          prerelease: true
-          overwrite_files: true
-          make_latest: false
-          generate_release_notes: true
-          files: dist/Runa-preview.apk
-          fail_on_unmatched_files: true
-
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Runa-preview-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Runa-latest-apk
+          path: dist/Runa-latest.apk
           if-no-files-found: error

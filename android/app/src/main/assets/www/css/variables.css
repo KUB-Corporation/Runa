@@ -1,84 +1,84 @@
 :root {
   color-scheme: dark;
-  --bg-base: #11100f;
-  --bg-glow: rgba(255, 176, 32, 0.14);
-  --text-main: #f5f2eb;
-  --text-soft: #c9c2b5;
+
+  /* Core surfaces anchored to logo.png obsidian (#0F0F11) */
+  --bg-base: #0F0F11;
+  --bg-surface: #161619;
+  --bg-surface-2: #1D1D22;
+  --bg-surface-hover: #232329;
+  --bg-surface-active: rgba(221, 163, 90, 0.12);
+
+  /* Typography */
+  --text-main: #EAE6DF;
+  --text-soft: #B4AEA4;
+  --muted: #7C776E;
+
+  /* Hairlines & borders */
+  --line-soft: rgba(249, 209, 133, 0.11);
+  --line-strong: rgba(221, 163, 90, 0.28);
+
+  /* Brand gold/bronze tokens sampled directly from logo.png */
+  --accent: #DDA35A;
+  --accent-bright: #F9D185;
+  --accent-deep: #BD6E27;
+  --accent-soft: rgba(221, 163, 90, 0.13);
+  --accent-border: rgba(221, 163, 90, 0.34);
+  --focus: #F9D185;
+
+  /* Semantic power states */
+  --power-on: #58B478;
+  --power-on-soft: rgba(88, 180, 120, 0.13);
+  --power-on-border: rgba(88, 180, 120, 0.34);
+  --power-on-glow: rgba(88, 180, 120, 0.17);
+
+  --power-off: #D95F52;
+  --power-off-soft: rgba(217, 95, 82, 0.14);
+  --power-off-border: rgba(217, 95, 82, 0.36);
+  --power-off-glow: rgba(217, 95, 82, 0.19);
+
+  --power-possible: #DDA35A;
+  --power-possible-soft: rgba(221, 163, 90, 0.14);
+  --power-possible-border: rgba(221, 163, 90, 0.36);
+  --power-possible-glow: rgba(221, 163, 90, 0.15);
+
+  --power-unknown: #5E5B55;
+  --power-unknown-soft: rgba(234, 230, 223, 0.06);
+
+  /* Component tokens */
+  --dialog-bg: #151518;
+  --backdrop: rgba(8, 8, 10, 0.68);
+  --handle: rgba(234, 230, 223, 0.22);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.34);
+  --shadow-dialog: 0 -18px 48px rgba(0, 0, 0, 0.56);
+
+  --timeline-track-bg: #202026;
+  --timeline-seam: #0F0F11;
+  --now-marker-color: #F9D185;
+
+  --switch-track-bg: #35353C;
+  --switch-track-on: #DDA35A;
+  --switch-knob: #0F0F11;
+  --toast-bg: #1D1D22;
+
+  /* Layout & motion */
   --min-app-width: 320px;
-  --container-inline: 32px;
-  --container-inline-small: 24px;
-  --container-max-width: 560px;
-  --container-padding-bottom: 24px;
-  --line-soft: rgba(255, 184, 0, 0.12);
-  --surface: rgba(255, 250, 240, 0.035);
-  --surface-hover: rgba(255, 250, 240, 0.065);
-  --surface-active: rgba(255, 184, 0, 0.09);
-  --dialog-bg: #15130f;
-  --dialog-line: rgba(255, 184, 0, 0.13);
-  --backdrop: rgba(0, 0, 0, 0.52);
-  --handle: rgba(245, 242, 235, 0.22);
-  --accent: #d3a84f;
-  --accent-soft: rgba(211, 168, 79, 0.12);
-  --accent-border: rgba(211, 168, 79, 0.32);
-  --focus: #d3a84f;
-  --header-radius: 14px;
-  --icon-size: 35px;
-  --dialog-radius: 26px;
-  --shadow-dialog: 0 -20px 80px rgba(0, 0, 0, 0.46);
-  --font-display: "Philosopher", sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --muted: #8792a4;
+  --container-inline: 28px;
+  --container-inline-small: 22px;
+  --container-max-width: 540px;
+  --container-padding-bottom: 28px;
+  --native-inset-top: 0px;
+  --native-inset-bottom: 0px;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+
+  --font-display: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-body: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-fast: 180ms;
-  --dur-normal: 280ms;
-  --dur-slow: 420ms;
-  --hero-card-radius: 25px;
-  --hero-card-padding: 22px;
-  --hero-card-padding-inline-small: 18px;
-  --hero-card-padding-block-small: 20px;
-  --hero-card-padding-bottom-small: 17px;
-  --hero-card-padding-bottom: 19px;
-  --hero-card-desktop-padding: 26px;
-  --hero-card-bg-top: rgba(38, 34, 27, 0.96);
-  --hero-card-bg-bottom: rgba(21, 19, 15, 0.98);
-  --hero-card-border: rgba(255, 184, 0, 0.13);
-  --hero-card-shadow: 0 20px 60px rgba(0, 0, 0, 0.24);
-  --hero-card-glow-unknown: rgba(211, 168, 79, 0.10);
-  --hero-card-glow-on: rgba(211, 168, 79, 0.14);
-  --hero-card-glow-off: rgba(224, 82, 82, 0.12);
-  --hero-status-unknown-bg: rgba(245, 242, 235, 0.055);
-  --hero-status-unknown-text: #b8b1a4;
-  --hero-status-on-bg: rgba(211, 168, 79, 0.12);
-  --hero-status-on-text: #dfc27f;
-  --hero-status-off-bg: rgba(224, 82, 82, 0.11);
-  --hero-status-off-text: #dfa09a;
-  --hero-caption: #aaa294;
-  --hero-progress-bg: rgba(255, 250, 240, 0.075);
-  --hero-progress-on: #75b98a;
-  --hero-progress-off: #df7b70;
-  --power-on: #75b98a;
-  --power-on-bg: rgba(117, 185, 138, 0.12);
-  --power-off: #df7b70;
-  --power-off-bg: rgba(223, 123, 112, 0.12);
-  --power-outage-duration: #e8b8ad;
-  --schedule-card-radius: 21px;
-  --schedule-card-bg: rgba(21, 19, 15, 0.76);
-  --schedule-track-bg: rgba(245, 242, 235, 0.075);
-  --schedule-on: #75b98a;
-  --schedule-off: #df7b70;
-  --schedule-unknown: #858071;
-  --schedule-row-bg: rgba(21, 19, 15, 0.62);
-  --settings-card-radius: 18px;
-  --settings-card-padding: 15px;
-  --settings-icon-size: 34px;
-  --settings-icon-radius: 12px;
-  --settings-switch-width: 42px;
-  --settings-switch-height: 24px;
-  --settings-track-bg: #4a463d;
-  --settings-track-on: #b99a54;
-  --settings-track-knob: #f5f2eb;
-  --settings-note-muted: #979083;
-  --settings-toast-bg: #242018;
-  --settings-toast-border: rgba(255, 184, 0, 0.13);
+  --dur-fast: 150ms;
+  --dur-normal: 240ms;
 }

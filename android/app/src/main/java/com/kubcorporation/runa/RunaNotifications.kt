@@ -8,74 +8,162 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object RunaNotifications {
   private const val STATUS_CHANNEL = "runa_schedule_status"
   private const val CHANGED_CHANNEL = "runa_schedule_changed"
+  private const val REMINDER_CHANNEL = "runa_schedule_reminder"
+  private const val POWER_EVENT_CHANNEL = "runa_power_events"
+
   private const val STATUS_ID = 3101
   private const val CHANGED_ID = 3102
+  private const val REMINDER_ID = 3103
+  private const val TOMORROW_ID = 3104
+  private const val POWER_EVENT_ID = 3105
 
-  fun showScheduleChanged(context: Context, queue: String?) {
+  fun showTomorrowPublished(context: Context, queue: String, summary: String) {
     if (!canPost(context)) return
     ensureChannels(context)
 
-    val statusJson = RunaPrefs.scheduleJson(context)
-    val timeline = if (queue.isNullOrBlank()) null else RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 18)
-    val summary = buildChangedSummary(statusJson, queue)
-    val views = compactViews(context, queue, summary, timeline)
-    val intent = Intent(context, MainActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-    }
-    val pending = PendingIntent.getActivity(
-      context,
-      CHANGED_ID,
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
+    val title = "Графік на завтра · Черга $queue"
+    val body = summary.ifBlank { "Відключень не заплановано" }
+
     val notification = NotificationCompat.Builder(context, CHANGED_CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher)
-      .setContentIntent(pending)
-      .setCustomContentView(views)
-      .setCustomBigContentView(views)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setContentIntent(launchIntent(context, TOMORROW_ID))
       .setCategory(NotificationCompat.CATEGORY_EVENT)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
-      .setShowWhen(false)
+      .build()
+    NotificationManagerCompat.from(context).notify(TOMORROW_ID, notification)
+  }
+
+  fun showScheduleChanged(context: Context, queue: String?, summary: String) {
+    if (!canPost(context)) return
+    ensureChannels(context)
+
+    val queueSuffix = queue?.takeIf { it.isNotBlank() }?.let { " · Черга $it" } ?: ""
+    val title = "Графік змінено$queueSuffix"
+    val body = summary.ifBlank { "Розклад оновлено" }
+
+    val notification = NotificationCompat.Builder(context, CHANGED_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setContentIntent(launchIntent(context, CHANGED_ID))
+      .setCategory(NotificationCompat.CATEGORY_EVENT)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
       .build()
     NotificationManagerCompat.from(context).notify(CHANGED_ID, notification)
   }
 
-  fun showStatus(context: Context, queue: String?) {
-    if (queue.isNullOrBlank() || !canPost(context)) return
+  fun showReminder(
+    context: Context,
+    queue: String,
+    startLabel: String,
+    endLabel: String
+  ) {
+    if (!canPost(context)) return
     ensureChannels(context)
-    val statusJson = RunaPrefs.scheduleJson(context)
-    val window = statusWindow(statusJson, queue)
-    val timeline = RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 18)
-    val views = compactViews(context, queue, window, timeline)
-    val intent = Intent(context, MainActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+
+    val title = "Через 15 хв вимкнення · Черга $queue"
+    val body = "З $startLabel до $endLabel"
+
+    val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setContentIntent(launchIntent(context, REMINDER_ID))
+      .setCategory(NotificationCompat.CATEGORY_REMINDER)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setShowWhen(true)
+      .build()
+    NotificationManagerCompat.from(context).notify(REMINDER_ID, notification)
+  }
+
+  fun showPowerStateEvent(
+    context: Context,
+    queue: String,
+    isOff: Boolean,
+    body: String
+  ) {
+    if (!canPost(context)) return
+    ensureChannels(context)
+
+    val title = if (isOff) {
+      "Світло вимкнено · Черга $queue"
+    } else {
+      "Світло з'явилося · Черга $queue"
     }
-    val pending = PendingIntent.getActivity(
-      context,
-      STATUS_ID,
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+    val notification = NotificationCompat.Builder(context, POWER_EVENT_CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setContentIntent(launchIntent(context, POWER_EVENT_ID))
+      .setCategory(NotificationCompat.CATEGORY_EVENT)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true)
+      .setShowWhen(true)
+      .build()
+    NotificationManagerCompat.from(context).notify(POWER_EVENT_ID, notification)
+  }
+
+  fun showStatus(context: Context, queue: String?) {
+    if (queue.isNullOrBlank()) {
+      NotificationManagerCompat.from(context).cancel(STATUS_ID)
+      return
+    }
+    if (!canPost(context)) return
+    ensureChannels(context)
+
+    val statusJson = RunaPrefs.scheduleJson(context)
+    val live = RunaTimelineModel.computeLiveState(statusJson, queue)
+    val timeline = RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 16)
+
+    val compactStatus = buildCompactText(live)
+    val expandedPrimary = buildExpandedPrimary(live)
+    val updatedClock = formatUpdatedClock(live.updatedAt)
+    val upcoming = buildExpandedUpcoming(statusJson, queue, updatedClock)
+    val windowText = if (live.hasSchedule) {
+      formatWindow(live.currentStart, live.currentEnd)
+    } else {
+      "Сьогодні"
+    }
+    val dotRes = statusDotDrawable(live.status)
+
+    val compact = buildCompactViews(context, compactStatus, dotRes, timeline)
+    val expanded = buildExpandedViews(
+      context = context,
+      queueLabel = "Черга $queue",
+      windowText = windowText,
+      primaryText = expandedPrimary,
+      upcomingText = upcoming,
+      dotRes = dotRes,
+      timeline = timeline
     )
+
     val notification = NotificationCompat.Builder(context, STATUS_CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher)
-      .setContentIntent(pending)
-      .setCustomContentView(views)
-      .setCustomBigContentView(views)
+      .setSmallIcon(R.drawable.ic_stat_runa)
+      .setContentTitle("Черга $queue")
+      .setContentText(compactStatus)
+      .setContentIntent(launchIntent(context, STATUS_ID))
+      .setCustomContentView(compact)
+      .setCustomBigContentView(expanded)
       .setCategory(NotificationCompat.CATEGORY_STATUS)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
@@ -86,120 +174,163 @@ object RunaNotifications {
     NotificationManagerCompat.from(context).notify(STATUS_ID, notification)
   }
 
-  private fun compactViews(
+  private fun buildCompactViews(
     context: Context,
-    queue: String?,
-    line: String,
+    statusLine: String,
+    dotRes: Int,
     timeline: Bitmap?
   ): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.notification_runa_compact)
-    views.setTextViewText(R.id.notification_queue, queue ?: "—")
-    views.setTextViewText(R.id.notification_change, line)
+    views.setImageViewResource(R.id.notification_compact_dot, dotRes)
+    views.setTextViewText(R.id.notification_compact_status, statusLine)
     if (timeline != null) {
-      views.setImageViewBitmap(R.id.notification_timeline, timeline)
+      views.setImageViewBitmap(R.id.notification_compact_timeline, timeline)
     }
-    views.setImageViewResource(R.id.notification_app_icon, R.mipmap.ic_launcher)
     return views
   }
 
-  private fun buildChangedSummary(json: String?, queue: String?): String {
-    if (json.isNullOrBlank() || queue.isNullOrBlank()) return "графік змінено"
-    return try {
-      val root = JSONObject(json)
-      val data = root.optJSONObject("queues")?.optJSONObject(queue)
-      val next = data?.optString("nextChangeAt").orEmpty()
-      val isOn = data?.opt("isLightOn")
-      val action = when (isOn) {
-        false -> if (next.isNotBlank()) "увімкн. $next" else "без світла"
-        true -> if (next.isNotBlank()) "вимкн. $next" else "світло є"
-        else -> "змінено"
-      }
-      val updatedRaw = root.optString("updatedAt")
-      val updatedClock = if (updatedRaw.length >= 16) updatedRaw.substring(11, 16) else ""
-      val outageDuration = if (isOn == false) {
-        val period = data?.optJSONObject("currentPeriod")
-        val fromMin = parseMinute(period?.optString("from").orEmpty())
-        val toMin = parseMinute(period?.optString("to").orEmpty(), true)
-        if (fromMin != null && toMin != null && toMin > fromMin) {
-          val diff = toMin - fromMin
-          val h = diff / 60
-          val m = diff % 60
-          if (h > 0 && m > 0) " · без світла ${h}г ${m}хв"
-          else if (h > 0) " · без світла ${h}г"
-          else " · без світла ${m}хв"
-        } else ""
-      } else ""
-      val updatedPart = if (updatedClock.isNotBlank()) " · оновл. $updatedClock" else ""
-      "$action$outageDuration$updatedPart"
-    } catch (_: Exception) {
-      "графік змінено"
-    }
-  }
-
-  private fun statusWindow(json: String?, queue: String): String {
-    if (json.isNullOrBlank()) return "Графік недоступний"
-    return try {
-      val root = JSONObject(json)
-      val queues = root.optJSONObject("queues")
-      val data = queues?.optJSONObject(queue) ?: return "Немає даних"
-      val isOn = data.opt("isLightOn")
-      val next = data.optString("nextChangeAt")
-      when (isOn) {
-        false -> if (next.isNotBlank()) "увімкнення о $next" else "увімкнення"
-        true -> if (next.isNotBlank()) "вимкнення о $next" else "вимкнення"
-        else -> "Немає даних"
-      }
-    } catch (_: Exception) {
-      "Немає даних"
-    }
-  }
-
-  private fun timelineBitmap(json: String?, queue: String): Bitmap {
-    val density = 3f
-    val width = 320
-    val height = 16
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    paint.color = Color.parseColor("#6F6A60")
-    canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), 6f, 6f, paint)
-
-    val timeline = try {
-      val root = JSONObject(json ?: "")
-      root.optJSONObject("queues")
-        ?.optJSONObject(queue)
-        ?.optJSONArray("timeline")
-    } catch (_: Exception) {
-      null
-    }
-
+  private fun buildExpandedViews(
+    context: Context,
+    queueLabel: String,
+    windowText: String,
+    primaryText: String,
+    upcomingText: String,
+    dotRes: Int,
+    timeline: Bitmap?
+  ): RemoteViews {
+    val views = RemoteViews(context.packageName, R.layout.notification_runa_expanded)
+    views.setImageViewResource(R.id.notification_expanded_dot, dotRes)
+    views.setTextViewText(R.id.notification_expanded_queue, queueLabel)
+    views.setTextViewText(R.id.notification_expanded_window, windowText)
+    views.setTextViewText(R.id.notification_expanded_status, primaryText)
+    views.setTextViewText(R.id.notification_expanded_upcoming, upcomingText)
     if (timeline != null) {
-      for (i in 0 until timeline.length()) {
-        val item = timeline.optJSONObject(i) ?: continue
-        val start = parseMinute(item.optString("from"))
-        val end = parseMinute(item.optString("to"), true)
-        if (start == null || end == null) continue
-        paint.color = if (item.optBoolean("on", true)) {
-          Color.parseColor("#D3A84F")
-        } else {
-          Color.parseColor("#C56A5E")
-        }
-        canvas.drawRect(
-          RectF(width * start / 1440f, 0f, width * end / 1440f, height.toFloat()),
-          paint
-        )
-      }
+      views.setImageViewBitmap(R.id.notification_expanded_timeline, timeline)
     }
-    return bitmap
+    return views
   }
 
-  private fun parseMinute(value: String, end: Boolean = false): Int? {
-    val match = Regex("(\\d{1,2}):(\\d{2})").matchEntire(value.trim()) ?: return null
-    val hour = match.groupValues[1].toIntOrNull() ?: return null
-    val minute = match.groupValues[2].toIntOrNull() ?: return null
-    if (hour == 24 && minute == 0 && end) return 1440
-    if (hour > 23 || minute > 59) return null
-    return hour * 60 + minute
+  private fun buildCompactText(live: RunaTimelineModel.LiveState): String {
+    if (!live.hasSchedule) return "Графік на сьогодні відсутній"
+    val rem = live.remainingMinutes?.let { formatRemaining(it) }
+    return when (live.status) {
+      RunaTimelineModel.SlotStatus.ON ->
+        if (rem != null) "Світло є ще $rem" else "Світло є до 24:00"
+      RunaTimelineModel.SlotStatus.OFF ->
+        if (rem != null) "Світла нема ще $rem" else "Світла нема до 24:00"
+      RunaTimelineModel.SlotStatus.POSSIBLE ->
+        if (rem != null) "Можливе відкл. ще $rem" else "Можливе відкл. до 24:00"
+      RunaTimelineModel.SlotStatus.UNKNOWN -> "Графік на сьогодні відсутній"
+    }
+  }
+
+  private fun buildExpandedPrimary(live: RunaTimelineModel.LiveState): String {
+    val base = buildCompactText(live)
+    if (!live.hasSchedule) return base
+    val next = live.nextChangeLabel ?: return base
+    val action = when (live.nextChangeIsOff) {
+      true -> "вимкнення о $next"
+      false -> "увімкнення о $next"
+      null -> "до $next"
+    }
+    return "$base · $action"
+  }
+
+  private fun buildExpandedUpcoming(json: String?, queue: String, updatedClock: String): String {
+    if (json.isNullOrBlank()) return "Очікування оновлення даних"
+    val nowCal = RunaTimelineModel.kyivCalendar()
+    val todayDate = RunaTimelineModel.formatKyivDate(nowCal)
+    val nowMinute = nowCal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + nowCal.get(java.util.Calendar.MINUTE)
+    val today = RunaTimelineModel.readDaySchedule(json, todayDate, queue)
+    if (!today.published) {
+      return if (updatedClock.isNotBlank()) "Оновлено о $updatedClock" else "Дані від Хмельницькобленерго"
+    }
+
+    val upcoming = today.intervals
+      .filter { it.start > nowMinute }
+      .take(2)
+      .map { slot ->
+        val range = "${RunaTimelineModel.formatTime(slot.start)}–${RunaTimelineModel.formatTime(slot.end, slot.end == 1440)}"
+        val stateWord = when (slot.status) {
+          RunaTimelineModel.SlotStatus.ON -> "світло є"
+          RunaTimelineModel.SlotStatus.OFF -> "без світла"
+          RunaTimelineModel.SlotStatus.POSSIBLE -> "можливе"
+          RunaTimelineModel.SlotStatus.UNKNOWN -> "—"
+        }
+        "$range $stateWord"
+      }
+
+    if (upcoming.isNotEmpty()) {
+      return "Далі: ${upcoming.joinToString(" · ")}"
+    }
+    return if (updatedClock.isNotBlank()) "До кінця доби · оновл. $updatedClock" else "Актуально до кінця доби"
+  }
+
+  private fun formatRemaining(minutes: Int): String {
+    val safe = maxOf(1, minutes)
+    val h = safe / 60
+    val m = safe % 60
+    return when {
+      h > 0 && m > 0 -> "$h год $m хв"
+      h > 0 -> "$h год"
+      else -> "$m хв"
+    }
+  }
+
+  private fun formatWindow(startMin: Int, endMin: Int): String =
+    "${RunaTimelineModel.formatTime(startMin)} — ${RunaTimelineModel.formatTime(endMin, endMin == 1440)}"
+
+  private fun statusDotDrawable(status: RunaTimelineModel.SlotStatus): Int =
+    when (status) {
+      RunaTimelineModel.SlotStatus.ON -> R.drawable.status_dot_on
+      RunaTimelineModel.SlotStatus.OFF -> R.drawable.status_dot_off
+      RunaTimelineModel.SlotStatus.POSSIBLE -> R.drawable.status_dot_possible
+      RunaTimelineModel.SlotStatus.UNKNOWN -> R.drawable.status_dot_unknown
+    }
+
+  private fun launchIntent(context: Context, requestCode: Int): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    return PendingIntent.getActivity(
+      context,
+      requestCode,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+  }
+
+  private fun formatUpdatedClock(updatedAt: String?): String {
+    if (updatedAt.isNullOrBlank()) return ""
+    return try {
+      val clean = updatedAt.trim()
+      val formats = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+      )
+      var parsed: Date? = null
+      for (pattern in formats) {
+        try {
+          val sdf = SimpleDateFormat(pattern, Locale.US)
+          if (pattern.endsWith("'Z'")) sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+          parsed = sdf.parse(clean)
+          if (parsed != null) break
+        } catch (_: Exception) {
+        }
+      }
+      if (parsed != null) {
+        val out = SimpleDateFormat("HH:mm", Locale.US)
+        out.timeZone = RunaTimelineModel.kyivTimeZone()
+        out.format(parsed)
+      } else if (clean.length >= 16) {
+        clean.substring(11, 16)
+      } else {
+        ""
+      }
+    } catch (_: Exception) {
+      ""
+    }
   }
 
   private fun ensureChannels(context: Context) {
@@ -210,20 +341,37 @@ object RunaNotifications {
         STATUS_CHANNEL,
         "Поточний графік",
         NotificationManager.IMPORTANCE_LOW
-      ).apply { setShowBadge(false); enableVibration(false) }
+      ).apply {
+        setShowBadge(false)
+        enableVibration(false)
+      }
     )
     manager.createNotificationChannel(
       NotificationChannel(
         CHANGED_CHANNEL,
-        "Зміни графіка",
+        "Зміни графіка та розклад на завтра",
+        NotificationManager.IMPORTANCE_HIGH
+      )
+    )
+    manager.createNotificationChannel(
+      NotificationChannel(
+        POWER_EVENT_CHANNEL,
+        "Вимкнення та ввімкнення світла",
+        NotificationManager.IMPORTANCE_HIGH
+      )
+    )
+    manager.createNotificationChannel(
+      NotificationChannel(
+        REMINDER_CHANNEL,
+        "Попередження за 15 хв до вимкнення",
         NotificationManager.IMPORTANCE_HIGH
       )
     )
   }
 
-  private fun canPost(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-      || ContextCompat.checkSelfPermission(
+  fun canPost(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.POST_NOTIFICATIONS
       ) == PackageManager.PERMISSION_GRANTED

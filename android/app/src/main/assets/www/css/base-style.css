@@ -7,16 +7,9 @@ body {
   overflow-x: clip;
   touch-action: pan-y;
   background-color: var(--bg-base);
-  background-image: radial-gradient(
-    circle at 50% 0%,
-    var(--bg-glow) 0%,
-    rgba(17, 16, 15, 0) 65%
-  );
-  background-attachment: fixed;
-  background-repeat: no-repeat;
   color: var(--text-main);
   font-family: var(--font-body);
-  line-height: 1.5;
+  line-height: 1.45;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
@@ -24,11 +17,21 @@ body {
 .container {
   width: min(calc(100% - var(--container-inline)), var(--container-max-width));
   margin: 0 auto;
-  padding-bottom: max(
-    var(--container-padding-bottom),
-    env(safe-area-inset-bottom, 0px)
+  padding-bottom: calc(
+    var(--container-padding-bottom) + max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px))
   );
 }
+
+.main-container {
+  width: 100%;
+  display: grid;
+  gap: 16px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 @media (max-width: 370px) {
   .container {
     width: calc(100% - var(--container-inline-small));

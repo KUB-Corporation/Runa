@@ -6,6 +6,7 @@
   padding: 0;
   font: inherit;
 }
+
 html {
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
@@ -14,6 +15,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
 body {
   min-height: 100dvh;
   overflow-x: clip;
@@ -22,6 +24,7 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
 button,
 img,
 svg {
@@ -32,6 +35,7 @@ svg {
   outline: 0;
   background: transparent;
 }
+
 button {
   color: inherit;
   -webkit-tap-highlight-color: transparent;
@@ -39,6 +43,7 @@ button {
   appearance: none;
   -webkit-appearance: none;
 }
+
 img,
 svg {
   display: block;

@@ -1,58 +1,60 @@
-[hidden] {
-  display: none !important;
-}
-
-.main-container {
-  width: 100%;
-}
-
 .hero-card {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding:
-    var(--hero-card-padding)
-    var(--hero-card-padding)
-    var(--hero-card-padding-bottom);
-  border: 1px solid var(--hero-card-border);
-  border-radius: var(--hero-card-radius);
-  background: linear-gradient(
-    145deg,
-    var(--hero-card-bg-top),
-    var(--hero-card-bg-bottom)
+  padding: 18px 20px 18px;
+  border: 1px solid var(--line-soft);
+  border-top: 3px solid var(--hero-stripe, var(--power-unknown));
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-surface);
+  background-image: radial-gradient(
+    ellipse 85% 55% at 50% -6%,
+    var(--hero-glint, transparent) 0%,
+    transparent 72%
   );
-  box-shadow: var(--hero-card-shadow);
+  box-shadow: var(--shadow-card);
   transition:
-    border-color var(--dur-slow) var(--ease-smooth),
-    box-shadow var(--dur-slow) var(--ease-smooth);
-}
-
-.hero-card::before {
-  position: absolute;
-  inset: auto -12% -61% 30%;
-  z-index: -1;
-  width: 82%;
-  height: 230px;
-  border-radius: 50%;
-  background: var(--hero-glow, var(--hero-card-glow-unknown));
-  filter: blur(70px);
-  opacity: 0.68;
-  transition: background var(--dur-slow) var(--ease-smooth);
-  content: "";
-}
-
-.hero-card.state-off {
-  --hero-glow: var(--hero-card-glow-off);
-  border-color: rgba(235, 87, 87, 0.28);
+    border-color var(--dur-normal) var(--ease-smooth),
+    box-shadow var(--dur-normal) var(--ease-smooth),
+    background-image var(--dur-normal) var(--ease-smooth);
 }
 
 .hero-card.state-on {
-  --hero-glow: var(--hero-card-glow-on);
-  border-color: rgba(46, 204, 113, 0.28);
+  --hero-stripe: var(--power-on);
+  --hero-glint: var(--power-on-glow);
+  border-color: var(--power-on-border);
+  border-top-color: var(--power-on);
+  box-shadow:
+    var(--shadow-card),
+    0 0 32px -10px rgba(88, 180, 120, 0.28),
+    inset 0 1px 0 rgba(88, 180, 120, 0.28);
+}
+
+.hero-card.state-off {
+  --hero-stripe: var(--power-off);
+  --hero-glint: var(--power-off-glow);
+  border-color: var(--power-off-border);
+  border-top-color: var(--power-off);
+  box-shadow:
+    var(--shadow-card),
+    0 0 34px -10px rgba(217, 95, 82, 0.32),
+    inset 0 1px 0 rgba(217, 95, 82, 0.30);
+}
+
+.hero-card.state-possible {
+  --hero-stripe: var(--power-possible);
+  --hero-glint: var(--power-possible-glow);
+  border-color: var(--power-possible-border);
+  border-top-color: var(--power-possible);
+  box-shadow:
+    var(--shadow-card),
+    0 0 28px -10px rgba(221, 163, 90, 0.24),
+    inset 0 1px 0 rgba(221, 163, 90, 0.24);
 }
 
 .hero-card.state-unknown {
-  --hero-glow: var(--hero-card-glow-unknown);
+  --hero-stripe: var(--power-unknown);
+  --hero-glint: transparent;
 }
 
 .hero-topline {
@@ -62,158 +64,190 @@
   gap: 8px;
 }
 
-.hero-topline > .refresh-icon {
-  width: 20px;
-  height: 20px;
+.hero-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hero-refresh-btn {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+  place-items: center;
   flex: none;
+  border-radius: 12px;
   color: var(--text-soft);
-  cursor: pointer;
-  outline: none;
-  transform-origin: center;
   transition:
     transform var(--dur-fast) var(--ease-spring),
-    color var(--dur-fast) var(--ease-smooth);
+    color var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
 }
 
-.hero-topline > .refresh-icon:hover {
+.hero-refresh-btn:hover {
   color: var(--text-main);
+  background: var(--bg-surface-2);
 }
 
-.hero-topline > .refresh-icon:active {
+.hero-refresh-btn:active {
   transform: scale(0.92);
 }
 
-.hero-topline > .refresh-icon:focus-visible {
+.hero-refresh-btn:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline-offset: 2px;
 }
 
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 10px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--hero-status-unknown-bg);
-  color: var(--hero-status-unknown-text);
-  font-size: 11px;
+  background: var(--power-unknown-soft);
+  color: var(--text-soft);
+  font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   transition:
     color var(--dur-normal) var(--ease-smooth),
+    border-color var(--dur-normal) var(--ease-smooth),
     background-color var(--dur-normal) var(--ease-smooth);
 }
 
 .status-badge i {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: currentColor;
 }
 
 .hero-card.state-on .status-badge {
-  background: var(--power-on-bg);
+  background: var(--power-on-soft);
+  border-color: rgba(88, 180, 120, 0.25);
   color: var(--power-on);
 }
 
+.hero-card.state-on .status-badge i {
+  box-shadow: 0 0 8px rgba(88, 180, 120, 0.65);
+}
+
 .hero-card.state-off .status-badge {
-  background: var(--power-off-bg);
+  background: var(--power-off-soft);
+  border-color: rgba(217, 95, 82, 0.28);
   color: var(--power-off);
 }
 
-.hero-card.state-on .status-badge i,
 .hero-card.state-off .status-badge i {
-  animation: hero-status-pulse 2.4s var(--ease-smooth) infinite;
+  box-shadow: 0 0 8px rgba(217, 95, 82, 0.7);
+}
+
+.hero-card.state-possible .status-badge {
+  background: var(--power-possible-soft);
+  border-color: rgba(221, 163, 90, 0.25);
+  color: var(--power-possible);
 }
 
 .updated-label {
   color: var(--muted);
-  font-size: 10px;
-  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-primary {
+  margin-top: 20px;
 }
 
 .hero-caption {
-  margin: 28px 0 5px;
-  color: var(--hero-caption);
-  font-size: 12px;
+  min-height: 18px;
+  margin: 0 0 4px;
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .next-event {
   margin: 0;
-  font: 700 clamp(19px, 5vw, 25px) var(--font-display);
-  letter-spacing: -0.65px;
+  color: var(--text-main);
+  font: 700 clamp(20px, 5vw, 24px)/1.2 var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+.next-event .power-on-time {
+  color: var(--power-on);
+  font-variant-numeric: tabular-nums;
 }
 
 .countdown {
-  margin: 11px 0 19px;
+  margin: 10px 0 18px;
   color: var(--text-main);
-  font: 700 clamp(43px, 12vw, 59px)/1 var(--font-display);
-  font-feature-settings: "tnum";
+  font: 800 clamp(44px, 12vw, 56px)/1 var(--font-display);
+  font-feature-settings: "tnum" 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -2.5px;
+  letter-spacing: -0.04em;
+}
+
+.hero-progress-group {
+  margin-top: 14px;
 }
 
 .progress-track {
   height: 6px;
   overflow: hidden;
-  border-radius: 8px;
-  background: var(--hero-progress-bg);
+  border-radius: 999px;
+  background: var(--timeline-track-bg);
 }
 
 .progress-fill {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, rgba(46, 204, 113, 0.72), var(--hero-progress-on, #2ecc71));
-  box-shadow: 0 0 10px rgba(46, 204, 113, 0.32);
+  background: var(--power-unknown);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--dur-normal) var(--ease-smooth);
 }
 
+.hero-card.state-on .progress-fill {
+  background: var(--power-on);
+}
+
 .hero-card.state-off .progress-fill {
-  background: linear-gradient(
-    90deg,
-    rgba(235, 87, 87, 0.72),
-    var(--hero-progress-off, #eb5757)
-  );
-  box-shadow: 0 0 10px rgba(235, 87, 87, 0.32);
+  background: var(--power-off);
+}
+
+.hero-card.state-possible .progress-fill {
+  background: var(--power-possible);
 }
 
 .progress-legend {
   display: flex;
   justify-content: space-between;
-  margin-top: 8px;
+  margin-top: 7px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-@keyframes hero-status-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.65;
-  }
 }
 
 @media (min-width: 600px) {
   .hero-card {
-    padding: var(--hero-card-desktop-padding);
+    padding: 22px 24px 20px;
   }
 }
 
 @media (max-width: 370px) {
   .hero-card {
-    padding:
-      var(--hero-card-padding-block-small)
-      var(--hero-card-padding-inline-small)
-      var(--hero-card-padding-bottom-small);
+    padding: 16px;
   }
 
   .countdown {
-    font-size: 43px;
+    font-size: 40px;
   }
 }

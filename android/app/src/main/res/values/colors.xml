@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ic_launcher_background">#0F0F11</color>
+  <color name="runa_bg_obsidian">#0F0F11</color>
+  <color name="runa_surface">#161619</color>
+  <color name="runa_accent_gold">#DDA35A</color>
+  <color name="runa_accent_bright">#F9D185</color>
+  <color name="runa_accent_bronze">#BD6E27</color>
+  <color name="runa_text_primary">#EAE6DF</color>
+  <color name="runa_text_muted">#7C776E</color>
+  <color name="runa_power_on">#67B383</color>
+  <color name="runa_power_off">#DC6B5E</color>
+</resources>

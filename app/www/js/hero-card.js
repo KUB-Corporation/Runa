@@ -12,9 +12,11 @@
     periodStart: document.getElementById("periodStart"),
     periodEnd: document.getElementById("periodEnd")
   };
-  const statuses = new Set(["on", "off", "unknown"]);
-  let activeData;
-  let clockTimer;
+  if (!elements.card) return;
+
+  const statuses = new Set(["on", "off", "possible", "unknown"]);
+  let activeData = null;
+  let clockTimer = 0;
   let boundaryNotified = false;
 
   function hideAllDetails() {
@@ -25,19 +27,21 @@
 
   function showNoQueue() {
     window.clearInterval(clockTimer);
+    clockTimer = 0;
     activeData = null;
     elements.card.hidden = true;
   }
 
   function showNoData() {
     window.clearInterval(clockTimer);
+    clockTimer = 0;
     activeData = null;
     elements.card.hidden = false;
     elements.card.className = "hero-card state-unknown";
     elements.status.textContent = "Немає даних";
     elements.updated.textContent = "";
-    elements.caption.textContent = "";
-    elements.event.textContent = "Немає даних";
+    elements.caption.textContent = "Очікування оновлення графіка";
+    elements.event.textContent = "Графік ще не завантажено";
     hideAllDetails();
   }
 
@@ -71,15 +75,17 @@
     const now = Date.now();
 
     if (activeData.countdownTo !== null) {
-      const secondsRemaining = Math.floor((activeData.countdownTo - now) / 1000);
-      elements.countdown.textContent = formatCountdown(Math.max(0, secondsRemaining));
-      if (secondsRemaining <= 0 && !boundaryNotified) {
-        boundaryNotified = true;
-        window.dispatchEvent(new CustomEvent("runa:timeboundary"));
-      }
+      const msRemaining = Math.max(0, activeData.countdownTo - now);
+      const secondsRemaining = Math.ceil(msRemaining / 1000);
+      elements.countdown.textContent = formatCountdown(secondsRemaining);
     }
 
-    if (activeData.periodStartAt !== null) {
+    if (activeData.boundaryAt !== null && now >= activeData.boundaryAt && !boundaryNotified) {
+      boundaryNotified = true;
+      window.dispatchEvent(new CustomEvent("runa:timeboundary"));
+    }
+
+    if (activeData.periodStartAt !== null && activeData.periodEndAt !== null) {
       const duration = activeData.periodEndAt - activeData.periodStartAt;
       const progress = Math.max(
         0,
@@ -99,12 +105,13 @@
       throw new TypeError("Картці потрібно передати об’єкт з даними.");
     }
     if (!statuses.has(data.status)) {
-      throw new TypeError('status має бути "on", "off" або "unknown".');
+      throw new TypeError('status має бути "on", "off", "possible" або "unknown".');
     }
 
     const countdownTo = readTimestamp(data.countdownTo, "countdownTo");
     const periodStartAt = readTimestamp(data.periodStartAt, "periodStartAt");
     const periodEndAt = readTimestamp(data.periodEndAt, "periodEndAt");
+    const explicitBoundaryAt = readTimestamp(data.boundaryAt, "boundaryAt");
 
     if ((periodStartAt === null) !== (periodEndAt === null)) {
       throw new TypeError("periodStartAt і periodEndAt потрібно передавати разом.");
@@ -122,7 +129,8 @@
     activeData = {
       countdownTo,
       periodStartAt,
-      periodEndAt
+      periodEndAt,
+      boundaryAt: explicitBoundaryAt ?? countdownTo ?? periodEndAt
     };
     boundaryNotified = false;
 
@@ -131,7 +139,26 @@
     elements.status.textContent = requireText(data, "statusText");
     elements.updated.textContent = requireText(data, "updatedText");
     elements.caption.textContent = requireText(data, "caption");
-    elements.event.textContent = requireText(data, "eventText");
+    const eventText = requireText(data, "eventText");
+    if (data.status === "off") {
+      const timeMatch = /(\b\d{1,2}:\d{2}\b)/.exec(eventText);
+      if (timeMatch) {
+        const index = timeMatch.index;
+        const timeStr = timeMatch[1];
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "power-on-time";
+        timeSpan.textContent = timeStr;
+        elements.event.replaceChildren(
+          document.createTextNode(eventText.slice(0, index)),
+          timeSpan,
+          document.createTextNode(eventText.slice(index + timeStr.length))
+        );
+      } else {
+        elements.event.textContent = eventText;
+      }
+    } else {
+      elements.event.textContent = eventText;
+    }
     elements.countdown.hidden = countdownTo === null;
     elements.progressTrack.hidden = periodStartAt === null;
     elements.progressLegend.hidden = periodStartAt === null;
@@ -145,8 +172,11 @@
 
     renderLiveValues();
     window.clearInterval(clockTimer);
-    if (countdownTo !== null || periodStartAt !== null) {
-      clockTimer = window.setInterval(renderLiveValues, 1000);
+    clockTimer = 0;
+    if (activeData.boundaryAt !== null || periodStartAt !== null) {
+      clockTimer = window.setInterval(() => {
+        if (!document.hidden) renderLiveValues();
+      }, 1000);
     }
   }
 
@@ -155,20 +185,24 @@
     updateHeroCard(event.detail);
   });
   window.addEventListener("runa:queuechange", (event) => {
-    if (event.detail?.queue) {
-      showNoData();
-    } else {
+    if (!event.detail?.queue) {
       showNoQueue();
     }
   });
-  window.addEventListener("runa:refresh", () => {
-    if (!elements.card.hidden) {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && activeData) {
       renderLiveValues();
     }
   });
 
-  const selectedQueue = localStorage.getItem("selectedQueue")
-    || localStorage.getItem("runa.queue");
+  let selectedQueue = null;
+  try {
+    selectedQueue = window.RunaNative?.getSelectedQueue?.()
+      || localStorage.getItem("selectedQueue")
+      || localStorage.getItem("runa.queue");
+  } catch {
+    selectedQueue = null;
+  }
   if (selectedQueue) {
     showNoData();
   } else {

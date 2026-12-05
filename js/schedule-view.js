@@ -7,6 +7,9 @@
     `${index + 1}.2`
   ]).flat();
   const KYIV_TIME_ZONE = "Europe/Kyiv";
+  const POLL_INTERVAL_MS = 2 * 60 * 1000;
+  const RESUME_DEBOUNCE_MS = 5 * 1000;
+
   const dateFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: KYIV_TIME_ZONE,
     calendar: "gregory",
@@ -14,6 +17,13 @@
     year: "numeric",
     month: "2-digit",
     day: "2-digit"
+  });
+  const kyivClockFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: KYIV_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
   });
   const timeFormatter = new Intl.DateTimeFormat("uk-UA", {
     timeZone: KYIV_TIME_ZONE,
@@ -39,9 +49,12 @@
     refreshButton: document.getElementById("scheduleRefreshButton"),
     scheduleDate: document.getElementById("scheduleDate"),
     timelineCard: document.getElementById("timelineCard"),
+    timelineWrap: document.getElementById("timelineWrap") || document.querySelector(".timeline-wrap"),
+    timelineTopLabels: document.getElementById("timelineTopLabels") || document.querySelector(".timeline-top-labels"),
+    timelineTrackArea: document.getElementById("timelineTrackArea"),
     timeline: document.getElementById("timeline"),
     timelineEmpty: document.getElementById("timelineEmpty"),
-    hourLabels: document.querySelector(".hour-labels"),
+    hourLabels: document.getElementById("hourLabels") || document.querySelector(".hour-labels"),
     intervalsSection: document.getElementById("intervalsSection"),
     intervalCount: document.getElementById("intervalCount"),
     intervalList: document.getElementById("intervalList"),
@@ -57,7 +70,12 @@
     schedule: null,
     records: new Map(),
     toastTimer: 0,
-    refreshInProgress: false
+    refreshInProgress: false,
+    lastFetchAt: 0,
+    lastRenderedKyivDate: null,
+    nowMarkerEl: null,
+    visualSegments: [],
+    boundaryItems: []
   };
 
   const dayOffsets = {
@@ -70,6 +88,13 @@
     yesterday: "Вчора",
     today: "Сьогодні",
     tomorrow: "Завтра"
+  };
+
+  const statusLabels = {
+    on: "Світло є",
+    off: "Світла немає",
+    possible: "Можливе відключення",
+    unknown: "Немає даних"
   };
 
   function kyivDateString(date = new Date()) {
@@ -90,27 +115,28 @@
     return shiftDate(kyivDateString(), dayOffsets[day]);
   }
 
-  function currentKyivMinute() {
+  function currentKyivClock() {
+    const now = new Date();
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: KYIV_TIME_ZONE,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23"
-      }).formatToParts(new Date())
+      kyivClockFormatter.formatToParts(now)
         .filter((part) => part.type !== "literal")
         .map((part) => [part.type, part.value])
     );
-    return Number(parts.hour) * 60 + Number(parts.minute) + Number(parts.second) / 60;
+    const hour = Number(parts.hour);
+    const minute = Number(parts.minute);
+    const second = Number(parts.second);
+    const ms = now.getMilliseconds();
+    return {
+      nowMs: now.getTime(),
+      dateStr: kyivDateString(now),
+      minuteExact: hour * 60 + minute + second / 60 + ms / 60000
+    };
   }
 
   function getSelectedQueue() {
     try {
-      if (window.RunaNative?.getSelectedQueue) {
-        const nativeQueue = window.RunaNative.getSelectedQueue();
-        if (nativeQueue && QUEUE_NAMES.includes(nativeQueue)) return nativeQueue;
-      }
+      const nativeQueue = window.RunaNative?.getSelectedQueue?.();
+      if (nativeQueue && QUEUE_NAMES.includes(nativeQueue)) return nativeQueue;
       const saved = localStorage.getItem("selectedQueue")
         || localStorage.getItem("runa.queue");
       return saved && QUEUE_NAMES.includes(saved) ? saved : "1.1";
@@ -129,6 +155,56 @@
     }
   }
 
+  function getStoredStatus() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  function payloadUpdatedAtMs(payload) {
+    if (!payload || typeof payload !== "object") return 0;
+    let best = Date.parse(payload.updatedAt || "");
+    if (!Number.isFinite(best)) best = 0;
+    for (const key of ["today", "tomorrow", "yesterday"]) {
+      const ts = Date.parse(payload[key]?.updatedAt || "");
+      if (Number.isFinite(ts) && ts > best) best = ts;
+    }
+    return best;
+  }
+
+  function payloadLatestDate(payload) {
+    if (!payload || typeof payload !== "object") return "";
+    const candidates = [payload.date, payload.today?.date, payload.tomorrow?.date]
+      .filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d));
+    if (Array.isArray(payload.days)) {
+      for (const item of payload.days) {
+        if (typeof item?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
+          candidates.push(item.date);
+        }
+      }
+    }
+    return candidates.sort().pop() || "";
+  }
+
+  function isPayloadFresher(candidate, current) {
+    if (!candidate || typeof candidate !== "object") return false;
+    if (!current || typeof current !== "object") return true;
+    const candTs = payloadUpdatedAtMs(candidate);
+    const currTs = payloadUpdatedAtMs(current);
+    if (candTs !== currTs) return candTs > currTs;
+    const candDate = payloadLatestDate(candidate);
+    const currDate = payloadLatestDate(current);
+    return candDate >= currDate;
+  }
+
+  function pickFresherPayload(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    return isPayloadFresher(a, b) ? a : b;
+  }
+
   function toMinute(value, isEnd = false) {
     const match = /^(\d{1,2}):(\d{2})$/.exec((value || "").trim());
     if (!match) return NaN;
@@ -136,6 +212,20 @@
     const minutes = Number(match[2]);
     if (isEnd && hours === 24 && minutes === 0) return 1440;
     return hours <= 23 && minutes < 60 ? hours * 60 + minutes : NaN;
+  }
+
+  function mapIntervalStatus(item) {
+    const stateName = String(
+      item.state || item.status
+      || (typeof item.on === "boolean" ? (item.on ? "on" : "off") : "")
+    ).trim().toLowerCase();
+
+    if (["on", "light", "true", "yes", "є"].includes(stateName)) return "on";
+    if (["off", "dark", "false", "no", "немає"].includes(stateName)) return "off";
+    if (["possible", "maybe", "probable", "можливе", "можливе відключення"].includes(stateName)) {
+      return "possible";
+    }
+    return "unknown";
   }
 
   function rawQueueIntervals(queueData, day) {
@@ -148,19 +238,25 @@
       const normalized = [];
       let cursor = 0;
       const outages = queueData.outages
-        .map((outage) => ({
-          start: toMinute(outage.from),
-          end: toMinute(outage.to, true)
-        }))
+        .map((outage) => {
+          const start = toMinute(outage.from ?? outage.start);
+          let end = toMinute(outage.to ?? outage.end, true);
+          if (end === 0 && start > 0) end = 1440;
+          return { start, end };
+        })
         .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > item.start)
         .sort((a, b) => a.start - b.start);
-      outages.forEach((outage) => {
-        if (outage.start > cursor) {
-          normalized.push({ from: formatTime(cursor), to: formatTime(outage.start), on: true });
+
+      for (const outage of outages) {
+        const start = Math.max(outage.start, cursor);
+        if (start > cursor) {
+          normalized.push({ from: formatTime(cursor), to: formatTime(start), on: true });
         }
-        normalized.push({ from: formatTime(outage.start), to: formatTime(outage.end, true), on: false });
-        cursor = outage.end;
-      });
+        if (outage.end > start) {
+          normalized.push({ from: formatTime(start), to: formatTime(outage.end, true), on: false });
+          cursor = outage.end;
+        }
+      }
       if (cursor < 1440) {
         normalized.push({ from: formatTime(cursor), to: "24:00", on: true });
       }
@@ -169,23 +265,20 @@
     return raw;
   }
 
-  function normalizeIntervals(rawIntervals) {
-    if (!Array.isArray(rawIntervals)) return [];
-    return rawIntervals
+  function normalizeIntervals(rawIntervals, sourceStatus = "") {
+    if (!Array.isArray(rawIntervals)) {
+      return sourceStatus === "no_outages"
+        ? [{ start: 0, end: 1440, status: "on" }]
+        : [];
+    }
+
+    const sorted = rawIntervals
       .filter((item) => item && typeof item === "object" && !Array.isArray(item))
       .map((item) => {
         const start = toMinute(item.from ?? item.start);
-        const end = toMinute(item.to ?? item.end, true);
-        const stateName = String(
-          item.state || item.status
-          || (typeof item.on === "boolean" ? (item.on ? "on" : "off") : "")
-        ).toLowerCase();
-        const status = ["on", "light", "true", "є"].includes(stateName)
-          ? "on"
-          : ["off", "dark", "false", "немає"].includes(stateName)
-            ? "off"
-            : "unknown";
-        return { start, end, status };
+        let end = toMinute(item.to ?? item.end, true);
+        if (end === 0 && start > 0) end = 1440;
+        return { start, end, status: mapIntervalStatus(item) };
       })
       .filter((item) =>
         Number.isFinite(item.start)
@@ -194,26 +287,41 @@
         && item.end <= 1440
         && item.start < item.end
       )
-      .sort((a, b) => a.start - b.start)
-      .reduce((merged, item) => {
-        const previous = merged[merged.length - 1];
-        if (previous && previous.end === item.start && previous.status === item.status) {
-          previous.end = item.end;
-        } else {
-          merged.push({ ...item });
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+
+    if (sorted.length === 0 && sourceStatus === "no_outages") {
+      return [{ start: 0, end: 1440, status: "on" }];
+    }
+
+    const merged = [];
+    for (const item of sorted) {
+      const previous = merged[merged.length - 1];
+      if (!previous) {
+        merged.push({ ...item });
+      } else if (item.start <= previous.end && previous.status === item.status) {
+        previous.end = Math.max(previous.end, item.end);
+      } else {
+        const clampedStart = Math.max(item.start, previous.end);
+        if (clampedStart < item.end) {
+          merged.push({ start: clampedStart, end: item.end, status: item.status });
         }
-        return merged;
-      }, []);
+      }
+    }
+    return merged;
   }
 
   function addRecord(records, value, dateKey, payload) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
     const date = value.date || dateKey;
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const hasQueues = value.queues && typeof value.queues === "object" && Object.keys(value.queues).length > 0;
+    const sourceStatus = value.sourceStatus
+      || (value === payload || hasQueues ? payload.sourceStatus : undefined);
+
     records.set(date, {
       ...value,
       date,
-      sourceStatus: value.sourceStatus || payload.sourceStatus,
+      sourceStatus,
       updatedAt: value.updatedAt || payload.updatedAt
     });
   }
@@ -221,8 +329,11 @@
   function collectRecords(payload) {
     const records = new Map();
     addRecord(records, payload, payload.date, payload);
+    const baseDate = typeof payload.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)
+      ? payload.date
+      : kyivDateString();
     for (const day of Object.keys(dayOffsets)) {
-      addRecord(records, payload[day], targetDate(day), payload);
+      addRecord(records, payload[day], shiftDate(baseDate, dayOffsets[day]), payload);
     }
     if (Array.isArray(payload.days)) {
       payload.days.forEach((record) => addRecord(records, record, null, payload));
@@ -342,6 +453,8 @@
 
   function updateScheduleData(data) {
     if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    if (state.schedule && !isPayloadFresher(data, state.schedule)) return;
+
     state.schedule = data;
     const incomingRecords = collectRecords(data);
     if (state.queue) {
@@ -349,7 +462,7 @@
       for (const [date, record] of incomingRecords) {
         if (record.sourceStatus !== "live" && record.sourceStatus !== "no_outages") continue;
         const queueData = record.queues?.[state.queue];
-        const intervals = normalizeIntervals(rawQueueIntervals(queueData));
+        const intervals = normalizeIntervals(rawQueueIntervals(queueData), record.sourceStatus);
         if (intervals.length) schedules[date] = intervals;
       }
       updateScheduleChanges(state.queue, schedules);
@@ -368,8 +481,8 @@
     const date = targetDate(day);
     const record = state.records.get(date);
     const queueData = state.queue ? record?.queues?.[state.queue] : null;
-    const intervals = normalizeIntervals(rawQueueIntervals(queueData, day));
-    const sourceStatus = record?.sourceStatus || state.schedule?.sourceStatus;
+    const sourceStatus = record?.sourceStatus || (record ? state.schedule?.sourceStatus : undefined);
+    const intervals = normalizeIntervals(rawQueueIntervals(queueData, day), sourceStatus);
     return {
       date,
       record,
@@ -406,125 +519,297 @@
     return `${count} ${suffix}`;
   }
 
-  function appendHourLabel(minute, status) {
-    if (!elements.hourLabels) return;
-    const label = document.createElement("span");
-    label.className = `hour-label ${status}`;
-    label.textContent = formatTime(minute, minute === 1440);
-    label.dataset.minute = String(minute);
-    label.dataset.anchor = String(minute % 360 === 0);
-    const align = minute === 0 ? "start" : minute === 1440 ? "end" : "center";
-    label.dataset.align = align;
-    label.style.left = `${minute / 14.4}%`;
-    label.style.transform = align === "start"
-      ? "none"
-      : align === "end"
-        ? "translateX(-100%)"
-        : "translateX(-50%)";
-    elements.hourLabels.append(label);
+  function intervalPhase(day, interval, nowMinute) {
+    if (day === "yesterday") return "past";
+    if (day === "tomorrow") return "future";
+    if (interval.end <= nowMinute) return "past";
+    if (interval.start <= nowMinute && nowMinute < interval.end) return "current";
+    return "future";
+  }
+
+  function computeVisualSegments(intervals) {
+    const slots = [];
+    let cursor = 0;
+    for (const item of intervals) {
+      if (item.start > cursor) {
+        slots.push({ start: cursor, end: item.start, status: "unknown", changed: false });
+      }
+      slots.push({ ...item });
+      cursor = item.end;
+    }
+    if (cursor < 1440) {
+      slots.push({ start: cursor, end: 1440, status: "unknown", changed: false });
+    }
+    if (slots.length === 0) {
+      return [{ start: 0, end: 1440, status: "unknown", vStartPct: 0, vEndPct: 100 }];
+    }
+    if (slots.length === 1) {
+      return [{ ...slots[0], vStartPct: 0, vEndPct: 100 }];
+    }
+
+    const n = slots.length;
+    const minFrac = Math.min(0.135, 0.82 / n);
+    const rawFracs = slots.map((s) => (s.end - s.start) / 1440);
+    let deficits = 0;
+    let excesses = 0;
+    for (const r of rawFracs) {
+      if (r < minFrac) deficits += minFrac - r;
+      else excesses += r - minFrac;
+    }
+
+    const visualFracs = rawFracs.map((r) => {
+      if (deficits <= 0 || excesses <= 0) return r;
+      if (r < minFrac) return minFrac;
+      return r - deficits * ((r - minFrac) / excesses);
+    });
+
+    let accPct = 0;
+    return slots.map((slot, idx) => {
+      const vStartPct = accPct;
+      const isLast = idx === n - 1;
+      accPct = isLast ? 100 : accPct + visualFracs[idx] * 100;
+      return {
+        ...slot,
+        vStartPct,
+        vEndPct: accPct
+      };
+    });
+  }
+
+  function interpolateVisualPct(visualSegments, minute) {
+    if (!Array.isArray(visualSegments) || visualSegments.length === 0) {
+      return Math.max(0, Math.min(100, minute / 14.4));
+    }
+    if (minute <= 0) return 0;
+    if (minute >= 1440) return 100;
+    for (const seg of visualSegments) {
+      if (minute >= seg.start && minute <= seg.end) {
+        const span = Math.max(1, seg.end - seg.start);
+        const t = (minute - seg.start) / span;
+        return seg.vStartPct + t * (seg.vEndPct - seg.vStartPct);
+      }
+    }
+    return Math.max(0, Math.min(100, minute / 14.4));
+  }
+
+  function buildBoundaryItems(visualSegments, published) {
+    if (!published || visualSegments.length === 0) {
+      return [0, 360, 720, 1080, 1440].map((minute, idx, arr) => ({
+        minute,
+        pct: minute / 14.4,
+        isPowerOn: false,
+        priority: idx === 0 || idx === arr.length - 1 ? 1 : 2
+      }));
+    }
+
+    const items = [];
+    items.push({
+      minute: 0,
+      pct: 0,
+      isPowerOn: false,
+      priority: 1
+    });
+
+    for (let i = 1; i < visualSegments.length; i += 1) {
+      const prev = visualSegments[i - 1];
+      const curr = visualSegments[i];
+      const isPowerOn = (prev.status === "off" || prev.status === "possible") && curr.status === "on";
+      items.push({
+        minute: curr.start,
+        pct: curr.vStartPct,
+        isPowerOn,
+        priority: 2
+      });
+    }
+
+    items.push({
+      minute: 1440,
+      pct: 100,
+      isPowerOn: false,
+      priority: 1
+    });
+    return items;
   }
 
   function layoutHourLabels() {
     if (!elements.hourLabels) return;
-    const labels = [...elements.hourLabels.querySelectorAll(".hour-label")];
-    const width = elements.hourLabels.clientWidth;
-    if (width <= 0 || labels.length < 2) return;
+    const bottomContainer = elements.hourLabels;
+    const topContainer = elements.timelineTopLabels;
+    bottomContainer.replaceChildren();
+    if (topContainer) topContainer.replaceChildren();
 
-    const bounds = (label) => {
-      const textWidth = label.offsetWidth;
-      const x = (width * Number(label.dataset.minute)) / 1440;
-      const left = label.dataset.align === "start"
-        ? x
-        : label.dataset.align === "end"
-          ? x - textWidth
-          : x - textWidth / 2;
-      return { left, right: left + textWidth };
-    };
-    const overlaps = (candidate, existing) => {
-      const next = bounds(candidate);
-      return existing.some((label) => {
-        const placed = bounds(label);
-        return next.left < placed.right + 4 && next.right + 4 > placed.left;
-      });
+    const items = state.boundaryItems;
+    if (!items || items.length === 0) {
+      if (elements.timelineWrap) elements.timelineWrap.classList.remove("has-top-labels");
+      return;
+    }
+
+    const width = bottomContainer.clientWidth || elements.timeline?.clientWidth || 300;
+    const gap = 6;
+    const measured = items.map((item) => {
+      const el = document.createElement("span");
+      el.className = `hour-label${item.isPowerOn ? " is-power-on" : ""}`;
+      el.textContent = formatTime(item.minute, item.minute === 1440);
+      bottomContainer.append(el);
+      const textW = el.offsetWidth > 0 ? el.offsetWidth : 31;
+      el.remove();
+      const exactX = (width * item.pct) / 100;
+      return {
+        ...item,
+        textW,
+        exactX
+      };
+    });
+
+    const clampLeft = (left, textW) => Math.max(0, Math.min(Math.max(0, width - textW), left));
+    const overlapsRow = (row, candLeft, textW) => {
+      const candRight = candLeft + textW;
+      return row.some((placed) => candLeft < placed.right + gap && candRight + gap > placed.left);
     };
 
-    labels.forEach((label) => { label.hidden = false; });
-    const anchors = labels
-      .filter((label) => label.dataset.anchor === "true")
-      .sort((a, b) => Number(a.dataset.minute) - Number(b.dataset.minute));
-    const accepted = [...anchors];
-    for (const label of labels
-      .filter((candidate) => candidate.dataset.anchor !== "true")
-      .sort((a, b) => Number(a.dataset.minute) - Number(b.dataset.minute))) {
-      if (overlaps(label, accepted)) label.hidden = true;
-      else accepted.push(label);
+    const tryFit = (row, item, allowNudge) => {
+      const centered = clampLeft(item.exactX - item.textW / 2, item.textW);
+      if (!overlapsRow(row, centered, item.textW)) return centered;
+      if (!allowNudge) return null;
+
+      for (const delta of [-8, 8, -14, 14, -20, 20]) {
+        const nudged = clampLeft(item.exactX - item.textW / 2 + delta, item.textW);
+        if (Math.abs(nudged + item.textW / 2 - item.exactX) <= 22 && !overlapsRow(row, nudged, item.textW)) {
+          return nudged;
+        }
+      }
+      return null;
+    };
+
+    const bottomRow = [];
+    const topRow = [];
+    const ordered = [...measured].sort((a, b) =>
+      b.priority - a.priority || a.minute - b.minute
+    );
+
+    for (const item of ordered) {
+      let placedLeft = tryFit(bottomRow, item, false);
+      if (placedLeft !== null) {
+        bottomRow.push({ ...item, left: placedLeft, right: placedLeft + item.textW });
+        continue;
+      }
+      if (topContainer) {
+        placedLeft = tryFit(topRow, item, false);
+        if (placedLeft !== null) {
+          topRow.push({ ...item, left: placedLeft, right: placedLeft + item.textW });
+          continue;
+        }
+      }
+      placedLeft = tryFit(bottomRow, item, true);
+      if (placedLeft !== null) {
+        bottomRow.push({ ...item, left: placedLeft, right: placedLeft + item.textW });
+        continue;
+      }
+      if (topContainer) {
+        placedLeft = tryFit(topRow, item, true);
+        if (placedLeft !== null) {
+          topRow.push({ ...item, left: placedLeft, right: placedLeft + item.textW });
+        }
+      }
+    }
+
+    const appendPlaced = (container, placedList) => {
+      for (const p of placedList.sort((a, b) => a.minute - b.minute)) {
+        const tick = document.createElement("span");
+        tick.className = `boundary-tick${p.isPowerOn ? " is-power-on" : ""}`;
+        tick.style.left = `${p.pct.toFixed(4)}%`;
+
+        const label = document.createElement("span");
+        label.className = `hour-label${p.isPowerOn ? " is-power-on" : ""}`;
+        label.textContent = formatTime(p.minute, p.minute === 1440);
+        label.style.left = `${p.left.toFixed(2)}px`;
+        container.append(tick, label);
+      }
+    };
+
+    appendPlaced(bottomContainer, bottomRow);
+    if (topContainer) {
+      appendPlaced(topContainer, topRow);
+    }
+    if (elements.timelineWrap) {
+      elements.timelineWrap.classList.toggle("has-top-labels", topRow.length > 0);
     }
   }
 
   function updateNowMarker() {
-    if (state.day !== "today" || !state.queue) return;
-    const marker = elements.timeline.querySelector(".now-marker");
-    if (marker) {
-      marker.style.setProperty(
-        "--now-marker-offset",
-        `${(elements.timeline.clientWidth * currentKyivMinute()) / 1440}px`
-      );
+    if (document.hidden || state.day !== "today" || !state.queue || !state.nowMarkerEl) return;
+    const clock = currentKyivClock();
+    if (state.lastRenderedKyivDate && clock.dateStr !== state.lastRenderedKyivDate) {
+      render();
+      return;
     }
+    const pct = interpolateVisualPct(state.visualSegments, clock.minuteExact);
+    state.nowMarkerEl.style.setProperty(
+      "--now-marker-pct",
+      `${Math.max(0, Math.min(100, pct)).toFixed(4)}%`
+    );
   }
 
-  function renderTimeline(schedule) {
+  function renderTimeline(schedule, nowMinute) {
     elements.timeline.replaceChildren();
-    if (elements.hourLabels) elements.hourLabels.replaceChildren();
+    if (state.nowMarkerEl) {
+      state.nowMarkerEl.remove();
+      state.nowMarkerEl = null;
+    }
 
+    const changedSet = new Map();
     for (const [index, interval] of schedule.intervals.entries()) {
+      if (schedule.changedIntervals.has(index)) {
+        changedSet.set(`${interval.start}-${interval.end}`, true);
+      }
+    }
+
+    const visualSegments = schedule.published
+      ? computeVisualSegments(schedule.intervals)
+      : [{ start: 0, end: 1440, status: "unknown", vStartPct: 0, vEndPct: 100 }];
+    state.visualSegments = visualSegments;
+
+    for (const [index, segmentData] of visualSegments.entries()) {
       const segment = document.createElement("span");
-      const changed = schedule.changedIntervals.has(index);
-      segment.className = `timeline-segment ${interval.status}${changed ? " changed" : ""}`;
-      segment.style.left = `${interval.start / 14.4}%`;
-      segment.style.width = `${(interval.end - interval.start) / 14.4}%`;
-      segment.title = `${formatTime(interval.start)} — ${formatTime(interval.end, true)}`;
+      const changed = changedSet.has(`${segmentData.start}-${segmentData.end}`);
+      const phase = intervalPhase(schedule.day, segmentData, nowMinute);
+      const seamClass = index > 0 ? " has-seam" : "";
+      segment.className = `timeline-segment ${segmentData.status} is-${phase}${seamClass}${changed ? " changed" : ""}`;
+      segment.style.left = `${segmentData.vStartPct.toFixed(4)}%`;
+      segment.style.width = `${(segmentData.vEndPct - segmentData.vStartPct).toFixed(4)}%`;
+      segment.title = `${formatTime(segmentData.start)} — ${formatTime(segmentData.end, true)}`;
       elements.timeline.append(segment);
     }
 
-    if (!schedule.published) {
-      for (const minute of [0, 360, 720, 1080, 1440]) {
-        appendHourLabel(minute, "unknown");
-      }
-    } else {
-      const boundaries = new Map([[0, schedule.intervals[0]?.status || "unknown"]]);
-      for (const interval of schedule.intervals) {
-        boundaries.set(interval.start, interval.status);
-        boundaries.set(interval.end, interval.status);
-      }
-      boundaries.set(1440, schedule.intervals[schedule.intervals.length - 1]?.status || "unknown");
-      for (const [minute, status] of [...boundaries.entries()].sort((a, b) => a[0] - b[0])) {
-        appendHourLabel(minute, status);
-      }
-    }
+    state.boundaryItems = buildBoundaryItems(visualSegments, schedule.published);
     layoutHourLabels();
 
     if (schedule.day === "today" && schedule.published) {
       const marker = document.createElement("span");
       marker.className = "now-marker";
+      marker.setAttribute("aria-hidden", "true");
+      const pct = interpolateVisualPct(visualSegments, nowMinute);
       marker.style.setProperty(
-        "--now-marker-offset",
-        `${(elements.timeline.clientWidth * currentKyivMinute()) / 1440}px`
+        "--now-marker-pct",
+        `${Math.max(0, Math.min(100, pct)).toFixed(4)}%`
       );
-      elements.timeline.append(marker);
+      (elements.timelineTrackArea || elements.timelineWrap || elements.timeline).append(marker);
+      state.nowMarkerEl = marker;
     }
     elements.timelineEmpty.hidden = true;
   }
 
-  function renderIntervals(schedule) {
+  function renderIntervals(schedule, nowMinute) {
     elements.intervalList.replaceChildren();
     const onMinutes = schedule.intervals
       .filter((item) => item.status === "on")
       .reduce((sum, item) => sum + item.end - item.start, 0);
     const offMinutes = schedule.intervals
-      .filter((item) => item.status === "off")
+      .filter((item) => item.status === "off" || item.status === "possible")
       .reduce((sum, item) => sum + item.end - item.start, 0);
+
     elements.balance.innerHTML = schedule.published
-      ? `Зі світлом: ${formatDuration(onMinutes)} <span>•</span> Без світла: ${formatDuration(offMinutes)}`
+      ? `Зі світлом: <strong>${formatDuration(onMinutes)}</strong> <span>•</span> Без світла: <strong>${formatDuration(offMinutes)}</strong>`
       : "Зі світлом: — <span>•</span> Без світла: —";
     elements.intervalCount.textContent = formatIntervalCount(schedule.intervals.length);
 
@@ -532,55 +817,138 @@
       const row = document.createElement("div");
       const previousInterval = schedule.changedIntervals.get(index);
       const changed = schedule.changedIntervals.has(index);
-      row.className = `interval-row ${interval.status}${changed ? " changed" : ""}`;
-      row.style.setProperty("--stagger-delay", `${Math.min(index * 25, 240)}ms`);
+      const phase = intervalPhase(schedule.day, interval, nowMinute);
+      row.className = `interval-row ${interval.status} is-${phase}${changed ? " changed" : ""}`;
 
-      const time = document.createElement("span");
+      const time = document.createElement("div");
       time.className = "interval-time";
+
+      const rangeRow = document.createElement("div");
+      rangeRow.className = "interval-range-row";
+
       const currentTime = document.createElement("span");
       currentTime.className = "interval-time-current";
       currentTime.textContent = `${formatTime(interval.start)} — ${formatTime(interval.end, true)}`;
-      time.append(currentTime);
+      rangeRow.append(currentTime);
+
+      const duration = document.createElement("span");
+      duration.className = "interval-duration";
+      duration.textContent = formatDuration(interval.end - interval.start);
+      rangeRow.append(duration);
+
+      time.append(rangeRow);
 
       if (previousInterval) {
         const prevTime = document.createElement("span");
         prevTime.className = "interval-time-previous";
-        prevTime.textContent = `${formatTime(previousInterval.start)} — ${formatTime(previousInterval.end, true)}`;
+        prevTime.textContent = `було ${formatTime(previousInterval.start)} — ${formatTime(previousInterval.end, true)}`;
         time.append(prevTime);
       }
+
+      const meta = document.createElement("div");
+      meta.className = "interval-meta";
+
+      if (phase === "current") {
+        const nowBadge = document.createElement("span");
+        nowBadge.className = "interval-now-badge";
+        nowBadge.textContent = "Зараз";
+        meta.append(nowBadge);
+      }
+
       if (changed) {
         const badge = document.createElement("span");
         badge.className = "interval-change-badge";
         badge.textContent = "Змінено";
-        time.append(badge);
+        meta.append(badge);
       }
 
       const stateLabel = document.createElement("span");
       stateLabel.className = "interval-state";
-      stateLabel.innerHTML = "<i aria-hidden=\"true\"></i>";
-      stateLabel.append(
-        document.createTextNode(
-          interval.status === "on" ? "Світло є" : interval.status === "off" ? "Світла немає" : "Немає даних"
-        )
-      );
+      const dot = document.createElement("i");
+      dot.setAttribute("aria-hidden", "true");
+      stateLabel.append(dot, document.createTextNode(statusLabels[interval.status] || statusLabels.unknown));
+      meta.append(stateLabel);
 
-      row.append(time, stateLabel);
+      row.append(time, meta);
       elements.intervalList.append(row);
     }
   }
 
+  function resolveMidnightContinuity(today, currentInterval, tomorrow) {
+    if (currentInterval.end < 1440) {
+      const nextToday = today.intervals.find((item) => item.start >= currentInterval.end);
+      return {
+        hasNextChange: true,
+        minutesUntilChange: currentInterval.end,
+        nextChangeLabel: formatTime(currentInterval.end, false),
+        nextStatus: nextToday?.status || (currentInterval.status === "on" ? "off" : "on"),
+        nextDurationMinutes: nextToday ? nextToday.end - nextToday.start : null,
+        totalEndMinuteFromTodayStart: currentInterval.end,
+        totalEndLabel: formatTime(currentInterval.end, false)
+      };
+    }
+
+    if (tomorrow.published && tomorrow.intervals.length > 0) {
+      let cursor = 0;
+      let changeMinuteTomorrow = null;
+      let nextTomorrow = null;
+      for (const item of tomorrow.intervals) {
+        if (item.start > cursor) {
+          changeMinuteTomorrow = cursor;
+          nextTomorrow = { start: cursor, end: item.start, status: "unknown" };
+          break;
+        }
+        if (item.status !== currentInterval.status) {
+          changeMinuteTomorrow = item.start;
+          nextTomorrow = item;
+          break;
+        }
+        cursor = item.end;
+      }
+
+      if (changeMinuteTomorrow !== null) {
+        return {
+          hasNextChange: true,
+          minutesUntilChange: 1440 + changeMinuteTomorrow,
+          nextChangeLabel: formatTime(changeMinuteTomorrow, changeMinuteTomorrow === 1440),
+          nextStatus: nextTomorrow?.status || "unknown",
+          nextDurationMinutes: nextTomorrow ? nextTomorrow.end - nextTomorrow.start : null,
+          totalEndMinuteFromTodayStart: 1440 + changeMinuteTomorrow,
+          totalEndLabel: formatTime(changeMinuteTomorrow, changeMinuteTomorrow === 1440)
+        };
+      }
+    }
+
+    return {
+      hasNextChange: false,
+      minutesUntilChange: 1440,
+      nextChangeLabel: null,
+      nextStatus: null,
+      nextDurationMinutes: null,
+      totalEndMinuteFromTodayStart: 1440,
+      totalEndLabel: "24:00"
+    };
+  }
+
   function syncHeroCard() {
-    const today = readDaySchedule("today");
+    const clock = currentKyivClock();
+    if (state.lastRenderedKyivDate && clock.dateStr !== state.lastRenderedKyivDate) {
+      render();
+      return;
+    }
+
     if (!state.queue) {
       elements.view.hidden = true;
       return;
     }
+
+    const today = readDaySchedule("today");
     if (!today.published) {
       window.updateHeroCard?.(null);
       return;
     }
 
-    const nowMinute = currentKyivMinute();
+    const nowMinute = clock.minuteExact;
     const currentInterval = today.intervals.find((interval) =>
       interval.start <= nowMinute && nowMinute < interval.end
     );
@@ -589,28 +957,55 @@
       return;
     }
 
-    const isLightOn = currentInterval.status === "on";
-    const hasNextChange = currentInterval.end < 1440;
-    const nextChangeMinute = currentInterval.end;
-    const now = Date.now();
-    const minutesToChange = nextChangeMinute - nowMinute;
-    const countdownTo = hasNextChange ? now + minutesToChange * 60 * 1000 : null;
+    const tomorrow = readDaySchedule("tomorrow");
+    const continuity = resolveMidnightContinuity(today, currentInterval, tomorrow);
+    const now = clock.nowMs;
+    const boundaryAt = now + (currentInterval.end - nowMinute) * 60 * 1000;
+    const countdownTo = continuity.hasNextChange
+      ? now + (continuity.minutesUntilChange - nowMinute) * 60 * 1000
+      : null;
     const periodStartAt = now + (currentInterval.start - nowMinute) * 60 * 1000;
-    const periodEndAt = now + minutesToChange * 60 * 1000;
-    const nextChangeAt = formatTime(nextChangeMinute, nextChangeMinute === 1440);
+    const periodEndAt = now + (continuity.totalEndMinuteFromTodayStart - nowMinute) * 60 * 1000;
 
     let caption = "";
-    if (!isLightOn) {
+    let eventText = "";
+
+    if (currentInterval.status === "off") {
       const elapsed = Math.max(0, nowMinute - currentInterval.start);
-      const remaining = Math.max(0, currentInterval.end - nowMinute);
-      caption = `Без світла вже ${formatDuration(elapsed)} · залишилось ${formatDuration(remaining)}`;
-    } else if (hasNextChange) {
-      const nextOutage = today.intervals.find((item) => item.status === "off" && item.start >= nowMinute);
-      caption = nextOutage
-        ? `Наступне вимкнення · триватиме ${formatDuration(nextOutage.end - nextOutage.start)}`
-        : "Наступне вимкнення";
+      const remaining = Math.max(0, continuity.totalEndMinuteFromTodayStart - nowMinute);
+      caption = continuity.hasNextChange
+        ? `Без світла вже ${formatDuration(elapsed)} · залишилось ${formatDuration(remaining)}`
+        : `Без світла вже ${formatDuration(elapsed)} · до кінця доби`;
+      eventText = continuity.hasNextChange
+        ? `Увімкнення о ${continuity.nextChangeLabel}`
+        : "Дані після 24:00 відсутні";
+    } else if (currentInterval.status === "possible") {
+      const remaining = Math.max(0, continuity.totalEndMinuteFromTodayStart - nowMinute);
+      caption = continuity.hasNextChange
+        ? `Імовірна зона відключення · ще ${formatDuration(remaining)}`
+        : "Імовірна зона до кінця доби";
+      eventText = continuity.hasNextChange
+        ? `${continuity.nextStatus === "on" ? "Світло є" : "Зміна"} з ${continuity.nextChangeLabel}`
+        : "Дані після 24:00 відсутні";
     } else {
-      caption = "Поточний графік до кінця доби";
+      if (continuity.hasNextChange) {
+        const durPart = continuity.nextDurationMinutes
+          ? ` · триватиме ${formatDuration(continuity.nextDurationMinutes)}`
+          : "";
+        caption = continuity.nextStatus === "possible"
+          ? `Можливе вимкнення${durPart}`
+          : `Наступне вимкнення${durPart}`;
+        eventText = continuity.nextStatus === "possible"
+          ? `Можливе вимкнення о ${continuity.nextChangeLabel}`
+          : `Вимкнення о ${continuity.nextChangeLabel}`;
+      } else {
+        caption = tomorrow.published
+          ? "Відключень на найближчу добу немає"
+          : "Поточний графік до кінця доби";
+        eventText = tomorrow.published
+          ? "Світло без обмежень"
+          : "Дані після 24:00 відсутні";
+      }
     }
 
     const updatedAtRaw = today.record?.updatedAt || state.schedule?.updatedAt;
@@ -619,18 +1014,17 @@
       : "Оновлено щойно";
 
     window.updateHeroCard?.({
-      status: isLightOn ? "on" : "off",
-      statusText: isLightOn ? "Світло є" : "Світла немає",
+      status: currentInterval.status,
+      statusText: statusLabels[currentInterval.status],
       updatedText,
       caption,
-      eventText: hasNextChange
-        ? `${isLightOn ? "Вимкнення" : "Увімкнення"} о ${nextChangeAt}`
-        : "Дані після 24:00 відсутні",
+      eventText,
       countdownTo,
+      boundaryAt,
       periodStartAt,
       periodEndAt,
       periodStart: formatTime(currentInterval.start),
-      periodEnd: formatTime(currentInterval.end, currentInterval.end === 1440)
+      periodEnd: continuity.totalEndLabel
     });
   }
 
@@ -641,12 +1035,16 @@
   }
 
   function render() {
+    const clock = currentKyivClock();
+    state.lastRenderedKyivDate = clock.dateStr;
+
     syncHeroCard();
     if (!state.queue) {
       elements.view.hidden = true;
       return;
     }
     elements.view.hidden = false;
+
     const schedule = readDaySchedule(state.day);
     schedule.day = state.day;
     const scheduleDiff = getScheduleDiff(state.queue);
@@ -685,8 +1083,8 @@
     }
 
     elements.scheduleDate.textContent = schedule.date;
-    renderTimeline(schedule);
-    renderIntervals(schedule);
+    renderTimeline(schedule, clock.minuteExact);
+    renderIntervals(schedule, clock.minuteExact);
 
     const updatedAt = schedule.record?.updatedAt || state.schedule?.updatedAt;
     if (elements.sourceNote) {
@@ -704,13 +1102,24 @@
     state.toastTimer = window.setTimeout(() => elements.toast.classList.remove("show"), 2300);
   }
 
+  function fallbackCopyText(text) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+
   async function shareSchedule() {
     const schedule = readDaySchedule(state.day);
     const intervals = schedule.published
       ? schedule.intervals.map((item) =>
-        `${formatTime(item.start)}–${formatTime(item.end, true)} ${
-          item.status === "on" ? "світло є" : item.status === "off" ? "світла немає" : "немає даних"
-        }`
+        `${formatTime(item.start)}–${formatTime(item.end, true)} ${statusLabels[item.status] || statusLabels.unknown}`
       ).join("\n")
       : "Немає даних";
     const text = [
@@ -719,66 +1128,93 @@
       intervals,
       "Джерело: Хмельницькобленерго"
     ].join("\n");
+
     try {
-      if (navigator.share) {
-        await navigator.share({ title: "Runa — графік", text });
-      } else if (navigator.clipboard) {
+      if (typeof window.RunaNative?.shareText === "function") {
+        window.RunaNative.shareText("Runa — графік", text);
+        return;
+      }
+      if (typeof navigator.share === "function") {
+        await navigator.share({ text });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
         showToast("Графік скопійовано");
+        return;
       }
-    } catch {
+      if (fallbackCopyText(text)) {
+        showToast("Графік скопійовано");
+        return;
+      }
       showToast("Не вдалося поділитися");
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      if (fallbackCopyText(text)) {
+        showToast("Графік скопійовано");
+      } else {
+        showToast("Не вдалося поділитися");
+      }
     }
   }
 
-  async function fetchStatus() {
+  async function fetchStatus(manual = false) {
     if (state.refreshInProgress || !STATUS_URL) return;
     state.refreshInProgress = true;
     try {
       const response = await fetch(`${STATUS_URL}?t=${Date.now()}`, { cache: "no-store" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const schedule = await response.json();
+      const rawText = await response.text();
+      const schedule = JSON.parse(rawText);
+      state.lastFetchAt = Date.now();
       updateScheduleData(schedule);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(schedule));
+        localStorage.setItem(STORAGE_KEY, rawText);
       } catch {
         // Storage is optional.
       }
-      showToast("Графік оновлено");
+      try {
+        window.RunaNative?.cacheStatusJson?.(rawText);
+      } catch {
+        // Native bridge is optional.
+      }
+      if (manual) showToast("Графік оновлено");
     } catch {
-      showToast("Не вдалося оновити");
+      if (manual) {
+        showToast(state.records.size > 0
+          ? "Офлайн · показані збережені дані"
+          : "Не вдалося оновити");
+      }
     } finally {
       state.refreshInProgress = false;
     }
   }
 
-  function refreshSchedule() {
+  function refreshSchedule(manual = true) {
     if (state.refreshInProgress) return;
-    showToast("Оновлення графіка");
-    if (window.RunaNative?.refreshStatus) {
-      window.RunaNative.refreshStatus();
+    if (manual) showToast("Оновлення графіка...");
+    try {
+      window.RunaNative?.refreshStatus?.();
+    } catch {
+      // Native bridge is optional.
     }
-    fetchStatus();
+    fetchStatus(manual);
   }
 
   state.queue = getSelectedQueue();
   loadRecords();
-  const cached = getNativeStatus() || (() => {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const cached = pickFresherPayload(getNativeStatus(), getStoredStatus());
   if (cached) updateScheduleData(cached);
   render();
-  if (state.queue) fetchStatus();
+  if (state.queue) fetchStatus(false);
 
   elements.yesterdayTab.addEventListener("click", () => setDay("yesterday"));
   elements.todayTab.addEventListener("click", () => setDay("today"));
   elements.tomorrowTab.addEventListener("click", () => setDay("tomorrow"));
   elements.shareButton.addEventListener("click", shareSchedule);
-  elements.refreshButton.addEventListener("click", refreshSchedule);
+  if (elements.refreshButton) {
+    elements.refreshButton.addEventListener("click", () => refreshSchedule(true));
+  }
   window.addEventListener("resize", layoutHourLabels);
 
   window.addEventListener("runa:queuechange", (event) => {
@@ -786,17 +1222,41 @@
     if (!nextQueue) return;
     state.queue = nextQueue;
     render();
-    fetchStatus();
+    if (Date.now() - state.lastFetchAt > RESUME_DEBOUNCE_MS) {
+      fetchStatus(false);
+    }
   });
 
-  window.addEventListener("runa:refresh", refreshSchedule);
-  window.addEventListener("runa:timeboundary", syncHeroCard);
+  window.addEventListener("runa:refresh", (event) => {
+    refreshSchedule(Boolean(event.detail?.manual ?? true));
+  });
+  window.addEventListener("runa:timeboundary", render);
   window.addEventListener("runa:status-updated", () => {
     const nativeStatus = getNativeStatus();
     if (nativeStatus) updateScheduleData(nativeStatus);
   });
 
-  window.setInterval(fetchStatus, 15 * 60 * 1000);
-  window.setInterval(syncHeroCard, 60 * 1000);
+  function triggerInstantFetch() {
+    if (document.hidden || !state.queue) return;
+    render();
+    if (Date.now() - state.lastFetchAt > RESUME_DEBOUNCE_MS) {
+      fetchStatus(false);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) triggerInstantFetch();
+  });
+  window.addEventListener("focus", triggerInstantFetch);
+  window.addEventListener("online", () => {
+    if (state.queue) fetchStatus(false);
+  });
+
+  window.setInterval(() => {
+    if (!document.hidden && state.queue) fetchStatus(false);
+  }, POLL_INTERVAL_MS);
+  window.setInterval(() => {
+    if (!document.hidden) syncHeroCard();
+  }, 60 * 1000);
   window.setInterval(updateNowMarker, 1000);
 })();

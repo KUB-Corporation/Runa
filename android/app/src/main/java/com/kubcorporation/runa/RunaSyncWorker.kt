@@ -15,11 +15,10 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 class RunaSyncWorker(
   appContext: Context,
@@ -27,13 +26,16 @@ class RunaSyncWorker(
 ) : CoroutineWorker(appContext, params) {
   override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
     try {
-      val connection = (URL(applicationContext.getString(R.string.status_url))
-        .openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15_000
-        readTimeout = 20_000
+      val baseUrl = applicationContext.getString(R.string.status_url)
+      val requestUrl = "$baseUrl?t=${System.currentTimeMillis()}"
+      val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 12_000
+        readTimeout = 15_000
         requestMethod = "GET"
+        useCaches = false
         setRequestProperty("Accept", "application/json")
-        setRequestProperty("Cache-Control", "no-cache")
+        setRequestProperty("Cache-Control", "no-cache, no-store")
+        setRequestProperty("Pragma", "no-cache")
       }
       val json = try {
         val httpStatus = connection.responseCode
@@ -44,18 +46,9 @@ class RunaSyncWorker(
       } finally {
         connection.disconnect()
       }
-      val graphPayload = scheduleGraphPayload(json)
-      val hash = MessageDigest.getInstance("SHA-256")
-        .digest(graphPayload.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-      val previousHash = RunaPrefs.statusHash(applicationContext)
-      RunaPrefs.storeStatus(applicationContext, json, hash)
 
-      val manual = inputData.getBoolean("manual", false)
-      if (!manual && previousHash != null && previousHash != hash) {
-        val queue = RunaPrefs.selectedQueue(applicationContext)
-        RunaNotifications.showScheduleChanged(applicationContext, queue)
-      }
+      processFetchedJson(applicationContext, json, manual = inputData.getBoolean("manual", false))
+      schedulePeakSync(applicationContext, json, RunaPrefs.selectedQueue(applicationContext))
 
       applicationContext.sendBroadcast(
         Intent(MainActivity.STATUS_UPDATED_ACTION).setPackage(applicationContext.packageName)
@@ -67,51 +60,151 @@ class RunaSyncWorker(
     }
   }
 
-  private fun scheduleGraphPayload(json: String): String {
-    return try {
-      val root = JSONObject(json)
-      val snapshot = JSONObject()
-      snapshot.put("date", root.optString("date"))
-      snapshot.put("sourceStatus", root.optString("sourceStatus"))
-      val queues = root.optJSONObject("queues")
-      val queueSnapshot = JSONObject()
-      if (queues != null) {
-        val names = queues.keys()
-        while (names.hasNext()) {
-          val queue = names.next()
-          val record = queues.optJSONObject(queue) ?: continue
-          val relevant = JSONObject()
-          relevant.put("isLightOn", record.opt("isLightOn"))
-          relevant.put("currentPeriod", record.optJSONObject("currentPeriod") ?: JSONObject.NULL)
-          relevant.put("nextChangeAt", record.optString("nextChangeAt"))
-          relevant.put("timeline", record.optJSONArray("timeline") ?: org.json.JSONArray())
-          relevant.put("outages", record.optJSONArray("outages") ?: org.json.JSONArray())
-          queueSnapshot.put(queue, relevant)
-        }
-      }
-      snapshot.put("queues", queueSnapshot)
-      snapshot.toString()
-    } catch (_: Exception) {
-      json
-    }
-  }
-
   companion object {
     private const val TAG = "RunaSyncWorker"
-    private const val PERIODIC_NAME = "runa_hourly_schedule_sync"
+    private const val PERIODIC_NAME = "runa_periodic_schedule_sync"
     private const val MANUAL_NAME = "runa_manual_schedule_sync"
     private const val INITIAL_NAME = "runa_initial_schedule_sync"
+    private const val FAST_NAME = "runa_fast_schedule_sync"
+    private const val PEAK_NAME = "runa_peak_schedule_sync"
+    private const val FAST_COOLDOWN_MS = 20_000L
+
+    internal fun processFetchedJson(context: Context, json: String, manual: Boolean) {
+      val globalHash = RunaTimelineModel.scheduleFingerprint(json)
+      val previousGlobalHash = RunaPrefs.statusHash(context)
+      RunaPrefs.storeStatus(context, json, globalHash)
+
+      val queue = RunaPrefs.selectedQueue(context)
+      if (!queue.isNullOrBlank()) {
+        val todayCal = RunaTimelineModel.kyivCalendar()
+        val todayDate = RunaTimelineModel.formatKyivDate(todayCal)
+        val tomorrowCal = (todayCal.clone() as Calendar).apply {
+          add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val tomorrowDate = RunaTimelineModel.formatKyivDate(tomorrowCal)
+
+        val prevTodayFp = RunaPrefs.todayFingerprint(context, queue)
+        val prevTomorrowFp = RunaPrefs.tomorrowFingerprint(context, queue)
+        val prevTomorrowPublished = RunaPrefs.tomorrowPublished(context, queue)
+
+        val newTodayFp = RunaTimelineModel.dayFingerprint(json, todayDate, queue)
+        val newTomorrowFp = RunaTimelineModel.dayFingerprint(json, tomorrowDate, queue)
+        val (newTomorrowPublished, tomorrowSummary) = RunaTimelineModel.dayOutagesSummary(json, tomorrowDate, queue)
+
+        val hasBaseline = prevTodayFp != null || previousGlobalHash != null
+        if (!manual && hasBaseline && RunaPrefs.isScheduleNotifyEnabled(context)) {
+          // 1. Separate alert when tomorrow's schedule appears for the first time
+          if (!prevTomorrowPublished && newTomorrowPublished && newTomorrowFp != null) {
+            val tomorrowKey = "$tomorrowDate:$newTomorrowFp"
+            if (tomorrowKey != RunaPrefs.lastNotifiedTomorrowKey(context)) {
+              RunaPrefs.setLastNotifiedTomorrowKey(context, tomorrowKey)
+              RunaNotifications.showTomorrowPublished(context, queue, tomorrowSummary)
+            }
+          }
+
+          // 2. Schedule change alert if today or existing tomorrow schedule changed
+          val todayChanged = prevTodayFp != null && prevTodayFp != newTodayFp
+          val tomorrowChanged = prevTomorrowPublished && newTomorrowPublished &&
+            prevTomorrowFp != null && prevTomorrowFp != newTomorrowFp
+
+          if (todayChanged || tomorrowChanged) {
+            val changeHash = "$todayDate:${newTodayFp.orEmpty()}|$tomorrowDate:${newTomorrowFp.orEmpty()}"
+            if (changeHash != RunaPrefs.lastNotifiedChangeHash(context)) {
+              RunaPrefs.setLastNotifiedChangeHash(context, changeHash)
+              val summary = when {
+                todayChanged && tomorrowChanged -> {
+                  val (_, todaySum) = RunaTimelineModel.dayOutagesSummary(json, todayDate, queue)
+                  "Сьогодні — $todaySum · Завтра — $tomorrowSummary"
+                }
+                tomorrowChanged -> "Завтра: $tomorrowSummary"
+                else -> {
+                  val (_, todaySum) = RunaTimelineModel.dayOutagesSummary(json, todayDate, queue)
+                  todaySum
+                }
+              }
+              RunaNotifications.showScheduleChanged(context, queue, summary)
+            }
+          }
+        }
+
+        RunaPrefs.storeQueueDayFingerprints(
+          context,
+          queue,
+          newTodayFp,
+          newTomorrowFp,
+          newTomorrowPublished
+        )
+      }
+
+      RunaNotifications.showStatus(context, queue)
+      RunaAlarmScheduler.scheduleNext(context)
+    }
+
+    fun cacheFromWeb(context: Context, json: String) {
+      if (json.isBlank()) return
+      processFetchedJson(context, json, manual = true)
+    }
 
     fun ensureScheduled(context: Context) {
       val constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
-      val request = PeriodicWorkRequestBuilder<RunaSyncWorker>(1, TimeUnit.HOURS)
+      val request = PeriodicWorkRequestBuilder<RunaSyncWorker>(15, TimeUnit.MINUTES)
         .setConstraints(constraints)
         .build()
       WorkManager.getInstance(context).enqueueUniquePeriodicWork(
         PERIODIC_NAME,
         ExistingPeriodicWorkPolicy.UPDATE,
+        request
+      )
+      schedulePeakSync(context, RunaPrefs.scheduleJson(context), RunaPrefs.selectedQueue(context))
+    }
+
+    fun schedulePeakSync(context: Context, json: String?, queue: String?) {
+      val nowMs = System.currentTimeMillis()
+      val kyivHour = RunaTimelineModel.kyivHourOfDay(nowMs)
+      val delayMs = if (kyivHour in 14..22) {
+        val tomorrowCal = RunaTimelineModel.kyivCalendar(nowMs).apply {
+          add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val tomorrowDate = RunaTimelineModel.formatKyivDate(tomorrowCal)
+        val tomorrowPublished = !queue.isNullOrBlank() &&
+          RunaTimelineModel.readDaySchedule(json, tomorrowDate, queue).published
+        TimeUnit.MINUTES.toMillis(if (tomorrowPublished) 10L else 3L)
+      } else {
+        maxOf(TimeUnit.MINUTES.toMillis(15L), RunaTimelineModel.nextKyivHourEpochMs(14, nowMs) - nowMs)
+      }
+
+      val request = OneTimeWorkRequestBuilder<RunaSyncWorker>()
+        .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+        .setConstraints(
+          Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        )
+        .build()
+      WorkManager.getInstance(context).enqueueUniqueWork(
+        PEAK_NAME,
+        ExistingWorkPolicy.REPLACE,
+        request
+      )
+    }
+
+    fun enqueueFastRefresh(context: Context) {
+      val nowMs = System.currentTimeMillis()
+      if (nowMs - RunaPrefs.lastFastSyncAttemptMs(context) < FAST_COOLDOWN_MS) return
+      RunaPrefs.markFastSyncAttempt(context, nowMs)
+
+      val request = OneTimeWorkRequestBuilder<RunaSyncWorker>()
+        .setConstraints(
+          Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        )
+        .build()
+      WorkManager.getInstance(context).enqueueUniqueWork(
+        FAST_NAME,
+        ExistingWorkPolicy.KEEP,
         request
       )
     }

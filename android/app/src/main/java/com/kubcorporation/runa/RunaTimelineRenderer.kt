@@ -7,100 +7,154 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import java.util.Calendar
-import java.util.TimeZone
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
-import org.json.JSONObject
 
 internal object RunaTimelineRenderer {
-  private const val KYIV_TIME_ZONE = "Europe/Kyiv"
+  private data class VisualSegment(
+    val start: Int,
+    val end: Int,
+    val status: RunaTimelineModel.SlotStatus,
+    val vStartFrac: Float,
+    val vEndFrac: Float
+  )
+
+  private fun computeVisualSegments(intervals: List<RunaTimelineModel.Interval>): List<VisualSegment> {
+    val slots = mutableListOf<RunaTimelineModel.Interval>()
+    var cursor = 0
+    for (item in intervals) {
+      if (item.start > cursor) {
+        slots.add(RunaTimelineModel.Interval(cursor, item.start, RunaTimelineModel.SlotStatus.UNKNOWN))
+      }
+      slots.add(item)
+      cursor = item.end
+    }
+    if (cursor < 1440) {
+      slots.add(RunaTimelineModel.Interval(cursor, 1440, RunaTimelineModel.SlotStatus.UNKNOWN))
+    }
+    if (slots.isEmpty()) {
+      return listOf(VisualSegment(0, 1440, RunaTimelineModel.SlotStatus.UNKNOWN, 0f, 1f))
+    }
+    if (slots.size == 1) {
+      val s = slots[0]
+      return listOf(VisualSegment(s.start, s.end, s.status, 0f, 1f))
+    }
+
+    val n = slots.size
+    val minFrac = min(0.135f, 0.82f / n.toFloat())
+    val rawFracs = FloatArray(n) { idx -> (slots[idx].end - slots[idx].start) / 1440f }
+    var deficits = 0f
+    var excesses = 0f
+    for (r in rawFracs) {
+      if (r < minFrac) deficits += (minFrac - r)
+      else excesses += (r - minFrac)
+    }
+
+    val visualFracs = FloatArray(n) { idx ->
+      val r = rawFracs[idx]
+      if (deficits <= 0f || excesses <= 0f) r
+      else if (r < minFrac) minFrac
+      else r - deficits * ((r - minFrac) / excesses)
+    }
+
+    var acc = 0f
+    return slots.mapIndexed { idx, slot ->
+      val vStart = acc
+      acc = if (idx == n - 1) 1f else acc + visualFracs[idx]
+      VisualSegment(slot.start, slot.end, slot.status, vStart, acc)
+    }
+  }
+
+  private fun interpolateVisualFrac(segments: List<VisualSegment>, minute: Float): Float {
+    if (segments.isEmpty()) return (minute / 1440f).coerceIn(0f, 1f)
+    if (minute <= 0f) return 0f
+    if (minute >= 1440f) return 1f
+    for (seg in segments) {
+      if (minute >= seg.start && minute <= seg.end) {
+        val span = max(1, seg.end - seg.start).toFloat()
+        val t = (minute - seg.start) / span
+        return seg.vStartFrac + t * (seg.vEndFrac - seg.vStartFrac)
+      }
+    }
+    return (minute / 1440f).coerceIn(0f, 1f)
+  }
 
   fun render(
     context: Context,
     json: String?,
     queue: String,
-    widthDp: Int = 320,
-    heightDp: Int = 18
+    widthDp: Int = 360,
+    heightDp: Int = 16
   ): Bitmap {
-    val density = context.resources.displayMetrics.density
-    val widthPx = max(1, (widthDp * density).roundToInt())
-    val heightPx = max(1, (heightDp * density).roundToInt())
+    val scale = max(3f, context.resources.displayMetrics.density)
+    val widthPx = max(1, (widthDp * scale).roundToInt())
+    val heightPx = max(1, (heightDp * scale).roundToInt())
     val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap).apply { scale(density, density) }
+    val canvas = Canvas(bitmap).apply { scale(scale, scale) }
     val width = widthDp.toFloat()
     val height = heightDp.toFloat()
     val radius = height / 2f
     val bounds = RectF(0f, 0f, width, height)
     val clip = Path().apply { addRoundRect(bounds, radius, radius, Path.Direction.CW) }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.FILL
+    }
 
     canvas.save()
     canvas.clipPath(clip)
 
-    paint.color = Color.parseColor("#4A463D")
+    paint.color = Color.parseColor("#2A2A31")
     canvas.drawRoundRect(bounds, radius, radius, paint)
 
-    val timeline = try {
-      val root = JSONObject(json ?: "")
-      root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONArray("timeline")
-        ?: root.optJSONObject("today")?.optJSONObject("queues")?.optJSONObject(queue)?.optJSONArray("timeline")
-    } catch (_: Exception) {
-      null
+    val nowCal = RunaTimelineModel.kyivCalendar()
+    val todayDate = RunaTimelineModel.formatKyivDate(nowCal)
+    val daySchedule = RunaTimelineModel.readDaySchedule(json, todayDate, queue)
+    val minuteNow = RunaTimelineModel.currentKyivMinute(nowCal.timeInMillis)
+
+    val visualSegments = if (daySchedule.published && daySchedule.intervals.isNotEmpty()) {
+      computeVisualSegments(daySchedule.intervals)
+    } else {
+      emptyList()
     }
 
-    if (timeline != null) {
-      for (i in 0 until timeline.length()) {
-        val item = timeline.optJSONObject(i) ?: continue
-        val start = parseMinute(item.optString("from", item.optString("start"))) ?: continue
-        val end = parseMinute(item.optString("to", item.optString("end")), true) ?: continue
-        if (start >= end) continue
-        paint.color = if (item.optBoolean("on", true)) {
-          Color.parseColor("#75B98A")
-        } else {
-          Color.parseColor("#DF7B70")
+    if (visualSegments.isNotEmpty()) {
+      for (seg in visualSegments) {
+        paint.color = when (seg.status) {
+          RunaTimelineModel.SlotStatus.ON -> Color.parseColor("#58B478")
+          RunaTimelineModel.SlotStatus.OFF -> Color.parseColor("#D95F52")
+          RunaTimelineModel.SlotStatus.POSSIBLE -> Color.parseColor("#DDA35A")
+          RunaTimelineModel.SlotStatus.UNKNOWN -> Color.parseColor("#4A4A52")
         }
-        val left = width * start / 1440f
-        val right = width * end / 1440f
+        val left = width * seg.vStartFrac
+        val right = width * seg.vEndFrac
         canvas.drawRect(left, 0f, right, height, paint)
+      }
+
+      // Crisp separator strictly at state transitions (never hourly grid cells)
+      paint.color = Color.parseColor("#0F0F11")
+      val seamHalf = 0.85f
+      for (i in 1 until visualSegments.size) {
+        val prev = visualSegments[i - 1]
+        val curr = visualSegments[i]
+        if (prev.status != curr.status || curr.start > prev.end) {
+          val seamX = width * curr.vStartFrac
+          canvas.drawRect(seamX - seamHalf, 0f, seamX + seamHalf, height, paint)
+        }
       }
     }
 
-    for (hour in 1 until 24) {
-      val x = width * hour / 24f
-      val majorTick = hour % 6 == 0
-      paint.color = if (majorTick) Color.argb(110, 17, 16, 15) else Color.argb(48, 17, 16, 15)
-      paint.strokeWidth = if (majorTick) 1.2f else 0.7f
-      canvas.drawLine(
-        x,
-        if (majorTick) 0f else height * 0.24f,
-        x,
-        if (majorTick) height else height - height * 0.24f,
-        paint
-      )
-    }
     canvas.restore()
 
-    val minuteNow = currentKyivMinute()
-    val markerX = (width * minuteNow / 1440f).coerceIn(0f, width)
-    paint.color = Color.WHITE
-    paint.strokeWidth = max(1.6f, density)
-    canvas.drawLine(markerX, 1f, markerX, height - 1f, paint)
-    canvas.drawCircle(markerX, height / 2f, 2.4f, paint)
+    // Crisp vertical current-time line ("Зараз") interpolated inside active visual segment
+    val markerFrac = interpolateVisualFrac(visualSegments, minuteNow)
+    val markerX = (width * markerFrac).coerceIn(2f, width - 2f)
+    paint.color = Color.parseColor("#0F0F11")
+    canvas.drawRect(markerX - 1.6f, 0f, markerX + 1.6f, height, paint)
+
+    paint.color = Color.parseColor("#F9D185")
+    canvas.drawRect(markerX - 0.85f, 0f, markerX + 0.85f, height, paint)
+
     return bitmap
-  }
-
-  private fun parseMinute(value: String, end: Boolean = false): Int? {
-    val match = Regex("(\\d{1,2}):(\\d{2})").matchEntire(value.trim()) ?: return null
-    val hour = match.groupValues[1].toIntOrNull() ?: return null
-    val minute = match.groupValues[2].toIntOrNull() ?: return null
-    if (hour == 24 && minute == 0 && end) return 1440
-    if (hour > 23 || minute > 59) return null
-    return hour * 60 + minute
-  }
-
-  private fun currentKyivMinute(): Int {
-    val now = Calendar.getInstance(TimeZone.getTimeZone(KYIV_TIME_ZONE))
-    return now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
   }
 }
