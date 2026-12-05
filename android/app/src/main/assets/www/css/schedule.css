@@ -74,6 +74,17 @@
   color: var(--text-main);
 }
 
+.published-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  vertical-align: 2px;
+  background: var(--schedule-on);
+  box-shadow: 0 0 7px var(--schedule-on);
+}
+
 .day-tab:active,
 .share-button:active,
 .schedule-empty button:active {
@@ -202,8 +213,40 @@
 }
 
 .timeline-segment {
+  position: absolute;
   height: 100%;
+  min-width: 1px;
   border-right: 1px solid rgba(17, 16, 15, 0.55);
+}
+
+.timeline-segment.changed {
+  z-index: 1;
+  box-shadow: inset 0 0 0 2px rgba(245, 242, 235, 0.82);
+}
+
+.now-marker {
+  position: absolute;
+  z-index: 2;
+  top: -6px;
+  bottom: -6px;
+  left: 0;
+  width: 2px;
+  transform: translateX(var(--now-marker-offset, 0px));
+  transition: transform 1s linear;
+  will-change: transform;
+  background: var(--text-main);
+  box-shadow: 0 0 8px rgba(245, 242, 235, 0.85);
+}
+
+.now-marker::before {
+  position: absolute;
+  top: -1px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-main);
+  content: "";
 }
 
 .timeline-segment.on {
@@ -224,13 +267,37 @@
 }
 
 .hour-labels {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
   height: 12px;
+  margin-top: 6px;
   color: var(--muted);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
   line-height: 12px;
+}
+
+.hour-label {
+  position: absolute;
+  top: 0;
+  color: var(--muted);
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.hour-label[hidden] {
+  display: none;
+}
+
+.hour-label.on {
+  color: var(--schedule-on);
+}
+
+.hour-label.off {
+  color: var(--schedule-off);
+}
+
+.hour-label.unknown {
+  color: var(--muted);
 }
 
 .timeline-empty {
@@ -338,6 +405,30 @@
 .interval-row.off {
   border-color: rgba(223, 123, 112, 0.28);
   background: rgba(223, 123, 112, 0.055);
+}
+
+.interval-row.changed {
+  border-color: rgba(245, 242, 235, 0.24);
+}
+
+.interval-time-previous {
+  color: rgba(245, 242, 235, 0.42);
+  font-size: 0.88em;
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.interval-change-badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid rgba(245, 242, 235, 0.14);
+  border-radius: 6px;
+  background: rgba(245, 242, 235, 0.07);
+  color: var(--text-soft);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 @media (min-width: 600px) {

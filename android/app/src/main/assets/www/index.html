@@ -89,13 +89,13 @@
           <section class="day-panel" aria-label="Перегляд графіка">
             <div class="day-switch" data-active-day="today" role="tablist" aria-label="День графіка">
               <button class="day-tab" id="yesterdayTab" type="button" role="tab" aria-selected="false">
-                Вчора
+                Вчора<span class="published-dot" id="yesterdayDot" hidden></span>
               </button>
               <button class="day-tab active" id="todayTab" type="button" role="tab" aria-selected="true">
-                Сьогодні
+                Сьогодні<span class="published-dot" id="todayDot" hidden></span>
               </button>
               <button class="day-tab" id="tomorrowTab" type="button" role="tab" aria-selected="false">
-                Завтра
+                Завтра<span class="published-dot" id="tomorrowDot" hidden></span>
               </button>
             </div>
             <button class="icon-button share-button" id="shareButton" type="button" aria-label="Поділитися графіком" title="Поділитися">

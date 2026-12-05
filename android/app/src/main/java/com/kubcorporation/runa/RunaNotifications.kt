@@ -30,7 +30,7 @@ object RunaNotifications {
     ensureChannels(context)
 
     val statusJson = RunaPrefs.scheduleJson(context)
-    val timeline = if (queue.isNullOrBlank()) null else timelineBitmap(statusJson, queue)
+    val timeline = if (queue.isNullOrBlank()) null else RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 18)
     val summary = buildChangedSummary(statusJson, queue)
     val views = compactViews(context, queue, summary, timeline)
     val intent = Intent(context, MainActivity::class.java).apply {
@@ -60,7 +60,7 @@ object RunaNotifications {
     ensureChannels(context)
     val statusJson = RunaPrefs.scheduleJson(context)
     val window = statusWindow(statusJson, queue)
-    val timeline = timelineBitmap(statusJson, queue)
+    val timeline = RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 18)
     val views = compactViews(context, queue, window, timeline)
     val intent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -116,7 +116,21 @@ object RunaNotifications {
       }
       val updatedRaw = root.optString("updatedAt")
       val updatedClock = if (updatedRaw.length >= 16) updatedRaw.substring(11, 16) else ""
-      if (updatedClock.isNotBlank()) "$action · оновл. $updatedClock" else action
+      val outageDuration = if (isOn == false) {
+        val period = data?.optJSONObject("currentPeriod")
+        val fromMin = parseMinute(period?.optString("from").orEmpty())
+        val toMin = parseMinute(period?.optString("to").orEmpty(), true)
+        if (fromMin != null && toMin != null && toMin > fromMin) {
+          val diff = toMin - fromMin
+          val h = diff / 60
+          val m = diff % 60
+          if (h > 0 && m > 0) " · без світла ${h}г ${m}хв"
+          else if (h > 0) " · без світла ${h}г"
+          else " · без світла ${m}хв"
+        } else ""
+      } else ""
+      val updatedPart = if (updatedClock.isNotBlank()) " · оновл. $updatedClock" else ""
+      "$action$outageDuration$updatedPart"
     } catch (_: Exception) {
       "графік змінено"
     }
