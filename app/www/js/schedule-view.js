@@ -1258,28 +1258,56 @@
     ctx.closePath();
   }
 
-  function loadLogoImage() {
-    const domImg = document.querySelector(".icons");
-    if (domImg && domImg.complete && domImg.naturalWidth > 0) {
-      return Promise.resolve(domImg);
-    }
-    return new Promise((resolve) => {
-      if (typeof Image !== "function") {
-        resolve(null);
-        return;
-      }
-      const img = new Image();
-      const timer = window.setTimeout(() => resolve(null), 1200);
-      img.onload = () => {
-        window.clearTimeout(timer);
-        resolve(img);
-      };
-      img.onerror = () => {
-        window.clearTimeout(timer);
-        resolve(null);
-      };
-      img.src = "icon/logo.png";
-    });
+  function drawRunaVectorLogo(ctx, x, y, size) {
+    drawRoundedRectPath(ctx, x, y, size, size, size * 0.24);
+    ctx.fillStyle = "#0F0F11";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(221, 163, 90, 0.55)";
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    const grad = ctx.createLinearGradient(x, y + size * 0.14, x, y + size * 0.86);
+    grad.addColorStop(0, "#F9D185");
+    grad.addColorStop(0.5, "#DDA35A");
+    grad.addColorStop(1, "#BD6E27");
+
+    ctx.save();
+    ctx.translate(x, y);
+    const s = size / 24;
+    ctx.scale(s, s);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1.65;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Central spear + cross rune
+    ctx.beginPath();
+    ctx.moveTo(12, 3.2);
+    ctx.lineTo(12, 20.8);
+    ctx.moveTo(9.4, 7.2);
+    ctx.lineTo(12, 3.2);
+    ctx.lineTo(14.6, 7.2);
+    ctx.lineTo(9.4, 7.2);
+    ctx.moveTo(9.4, 17.5);
+    ctx.lineTo(12, 20.8);
+    ctx.lineTo(14.6, 17.5);
+    ctx.moveTo(9.5, 9.6);
+    ctx.lineTo(14.5, 14.4);
+    ctx.moveTo(14.5, 9.6);
+    ctx.lineTo(9.5, 14.4);
+    // Left & right angular wings
+    ctx.moveTo(5.6, 5.4);
+    ctx.lineTo(5.6, 18.4);
+    ctx.lineTo(8.6, 15.2);
+    ctx.lineTo(8.6, 8.6);
+    ctx.closePath();
+    ctx.moveTo(18.4, 5.4);
+    ctx.lineTo(18.4, 18.4);
+    ctx.lineTo(15.4, 15.2);
+    ctx.lineTo(15.4, 8.6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
   }
 
   async function renderScheduleCardPng(schedule, clock) {
@@ -1331,22 +1359,8 @@
     const leftX = cardX + innerPad;
     let y = cardY + innerPad;
 
-    // Header: logo + Runa + Queue badge + Date
-    const logoImg = await loadLogoImage();
-    if (logoImg) {
-      ctx.save();
-      drawRoundedRectPath(ctx, leftX, y, 40, 40, 10);
-      ctx.clip();
-      ctx.drawImage(logoImg, leftX, y, 40, 40);
-      ctx.restore();
-    } else {
-      drawRoundedRectPath(ctx, leftX, y, 40, 40, 10);
-      ctx.fillStyle = "#0F0F11";
-      ctx.fill();
-      ctx.strokeStyle = "#DDA35A";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
+    // Header: pure-vector Runa logo (taint-safe in file:// WebView) + Queue badge + Date
+    drawRunaVectorLogo(ctx, leftX, y, 40);
 
     ctx.fillStyle = "#EAE6DF";
     ctx.font = "800 21px sans-serif";

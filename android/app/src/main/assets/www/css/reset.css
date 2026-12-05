@@ -9,7 +9,6 @@
 
 html {
   overflow-x: clip;
-  overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-tap-highlight-color: transparent;
@@ -22,7 +21,6 @@ html {
 body {
   min-height: 100dvh;
   overflow-x: clip;
-  overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
   touch-action: pan-y;
