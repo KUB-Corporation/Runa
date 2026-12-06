@@ -1,16 +1,6 @@
-html,
-body,
 .sheet-dialog {
   scrollbar-width: none;
   -ms-overflow-style: none;
-}
-
-html::-webkit-scrollbar,
-body::-webkit-scrollbar,
-.sheet-dialog::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
 }
 
 body {
@@ -30,7 +20,6 @@ body {
   font-family: var(--font-body);
   line-height: 1.45;
   text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
 }
 
 .timeline-card,
@@ -38,7 +27,14 @@ body {
 .interval-row,
 .schedule-empty,
 .sidebar-quick-card,
-.sync-refresh-btn {
+.sync-refresh-btn,
+.hero-card,
+.settings-card,
+.diagnostics-box,
+.queue-pill,
+.icon-button,
+.queue-option,
+.settings-action-btn:not(.primary) {
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-card), var(--glass-highlight);
   backdrop-filter: blur(16px) saturate(135%);
@@ -161,7 +157,6 @@ body {
     display: grid;
     gap: 12px;
     padding: 16px 18px;
-    border: 1px solid var(--line-soft);
     border-radius: var(--radius-lg);
     background: var(--bg-surface);
   }

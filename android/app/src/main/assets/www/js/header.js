@@ -1,8 +1,5 @@
 (() => {
-  const queueNames = Array.from({ length: 6 }, (_, index) => [
-    `${index + 1}.1`,
-    `${index + 1}.2`
-  ]).flat();
+  const QUEUE_NAMES = window.RUNA_CONFIG.QUEUE_NAMES;
 
   const queueButton = document.getElementById("queueButton");
   const queueValue = document.getElementById("queueValue");
@@ -44,11 +41,11 @@
       nativeQueue = null;
     }
     const localQueue = safeGetStorage("selectedQueue") || safeGetStorage("runa.queue");
-    const candidate = nativeQueue && queueNames.includes(nativeQueue)
+    const candidate = nativeQueue && QUEUE_NAMES.includes(nativeQueue)
       ? nativeQueue
-      : localQueue && queueNames.includes(localQueue)
+      : localQueue && QUEUE_NAMES.includes(localQueue)
         ? localQueue
-        : queueNames[0];
+        : QUEUE_NAMES[0];
 
     if (localQueue !== candidate) {
       safeSetStorage("runa.queue", candidate);
@@ -163,7 +160,7 @@
     if (!queueGrid) return;
     queueGrid.replaceChildren();
 
-    for (const queue of queueNames) {
+    for (const queue of QUEUE_NAMES) {
       const option = document.createElement("button");
       option.className = `queue-option${queue === selectedQueue ? " selected" : ""}`;
       option.type = "button";

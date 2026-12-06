@@ -24,12 +24,8 @@
   min-width: 0;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card), var(--glass-highlight);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
 
 .day-switch::before {
@@ -159,13 +155,9 @@
   width: 30px;
   height: 30px;
   place-items: center;
-  border: 1px solid var(--glass-border);
   border-radius: 9px;
   background: var(--bg-surface);
   color: var(--text-soft);
-  box-shadow: var(--shadow-card), var(--glass-highlight);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
   transition:
     transform var(--dur-fast) var(--ease-spring),
     background-color var(--dur-fast) var(--ease-smooth),
@@ -189,14 +181,10 @@
   display: grid;
   justify-items: center;
   padding: 24px 18px;
-  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
   color: var(--muted);
   text-align: center;
-  box-shadow: var(--shadow-card), var(--glass-highlight);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
 
 .schedule-empty-icon {
@@ -235,12 +223,8 @@
 
 .timeline-card {
   padding: 18px;
-  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card), var(--glass-highlight);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
 
 .section-heading {
@@ -550,12 +534,8 @@
   justify-content: space-between;
   gap: 10px;
   padding: 13px 14px;
-  border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
-  box-shadow: var(--shadow-card), var(--glass-highlight);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
   transition: opacity var(--dur-fast) var(--ease-smooth), border-color var(--dur-fast) var(--ease-smooth);
 }
 
@@ -565,7 +545,10 @@
 
 .interval-row.is-current {
   border-color: var(--accent-border);
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow:
+    var(--shadow-card),
+    var(--glass-highlight),
+    inset 3px 0 0 var(--accent);
 }
 
 .interval-row.off:not(.is-past) {

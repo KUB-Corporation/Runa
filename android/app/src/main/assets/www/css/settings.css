@@ -1,18 +1,9 @@
 .settings-dialog {
   overflow-y: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.settings-dialog::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
 }
 
 .settings-card {
   display: grid;
-  border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
   overflow: hidden;
@@ -129,7 +120,6 @@
 .settings-action-btn {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--line-soft);
   border-radius: var(--radius-md);
   background: var(--bg-surface-2);
   color: var(--text-main);
@@ -164,7 +154,6 @@
   gap: 8px;
   margin-top: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--line-soft);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
 }

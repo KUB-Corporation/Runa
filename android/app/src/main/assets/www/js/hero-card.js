@@ -14,13 +14,16 @@
   };
   if (!elements.card) return;
 
-  const statuses = new Set(["on", "off", "possible", "unknown"]);
+  const statusNames = ["on", "off", "possible", "unknown"];
+  const statusClasses = statusNames.map((status) => `state-${status}`);
+  const statuses = new Set(statusNames);
   let activeData = null;
   let clockTimer = 0;
   let boundaryNotified = false;
 
   function setHeroState(status) {
-    document.body.classList.remove("state-on", "state-off", "state-possible", "state-unknown");
+    elements.card.className = `hero-card state-${status}`;
+    document.body.classList.remove(...statusClasses);
     document.body.classList.add(`state-${status}`);
   }
 
@@ -35,7 +38,7 @@
     clockTimer = 0;
     activeData = null;
     elements.card.hidden = true;
-    document.body.classList.remove("state-on", "state-off", "state-possible", "state-unknown");
+    document.body.classList.remove(...statusClasses);
   }
 
   function showNoData() {
@@ -43,7 +46,6 @@
     clockTimer = 0;
     activeData = null;
     elements.card.hidden = false;
-    elements.card.className = "hero-card state-unknown";
     setHeroState("unknown");
     elements.status.textContent = "Немає даних";
     elements.updated.textContent = "";
@@ -142,7 +144,6 @@
     boundaryNotified = false;
 
     elements.card.hidden = false;
-    elements.card.className = `hero-card state-${data.status}`;
     setHeroState(data.status);
     elements.status.textContent = requireText(data, "statusText");
     elements.updated.textContent = requireText(data, "updatedText");

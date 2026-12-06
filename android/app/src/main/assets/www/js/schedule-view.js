@@ -5,10 +5,7 @@
     : (STATUS_URL ? [STATUS_URL] : []);
   const STORAGE_KEY = "runa.schedule.v1";
   const HISTORY_KEY = "runa.schedule.days.v1";
-  const QUEUE_NAMES = Array.from({ length: 6 }, (_, index) => [
-    `${index + 1}.1`,
-    `${index + 1}.2`
-  ]).flat();
+  const QUEUE_NAMES = window.RUNA_CONFIG.QUEUE_NAMES;
   const KYIV_TIME_ZONE = "Europe/Kyiv";
   const POLL_INTERVAL_MS = 2 * 60 * 1000;
   const RESUME_DEBOUNCE_MS = 5 * 1000;
@@ -78,7 +75,6 @@
     tomorrowHourLabels: document.getElementById("tomorrowHourLabels"),
     tomorrowIntervalList: document.getElementById("tomorrowIntervalList"),
     sourceNote: document.getElementById("sourceNote"),
-    toast: document.getElementById("toast")
   };
 
   if (!elements.view) return;
@@ -88,7 +84,6 @@
     queue: null,
     schedule: null,
     records: new Map(),
-    toastTimer: 0,
     refreshInProgress: false,
     lastFetchAt: 0,
     lastRenderedKyivDate: null,
@@ -1222,14 +1217,6 @@
     }
   }
 
-  function showToast(message) {
-    if (!elements.toast) return;
-    elements.toast.textContent = message;
-    elements.toast.classList.add("show");
-    window.clearTimeout(state.toastTimer);
-    state.toastTimer = window.setTimeout(() => elements.toast.classList.remove("show"), 2300);
-  }
-
   function fallbackCopyText(text) {
     const area = document.createElement("textarea");
     area.value = text;
@@ -1672,7 +1659,7 @@
             // Optional clipboard copy alongside download.
           }
         }
-        showToast("Картинку графіка збережено");
+        window.RunaUI.showToast("Картинку графіка збережено");
         return;
       }
 
@@ -1682,20 +1669,20 @@
       }
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
-        showToast("Графік скопійовано");
+        window.RunaUI.showToast("Графік скопійовано");
         return;
       }
       if (fallbackCopyText(text)) {
-        showToast("Графік скопійовано");
+        window.RunaUI.showToast("Графік скопійовано");
         return;
       }
-      showToast("Не вдалося поділитися");
+      window.RunaUI.showToast("Не вдалося поділитися");
     } catch (error) {
       if (error?.name === "AbortError") return;
       if (fallbackCopyText(text)) {
-        showToast("Графік скопійовано");
+        window.RunaUI.showToast("Графік скопійовано");
       } else {
-        showToast("Не вдалося поділитися");
+        window.RunaUI.showToast("Не вдалося поділитися");
       }
     }
   }
@@ -1767,11 +1754,11 @@
 
       const statusMsg = !prevSig || changed ? "Оновлено щойно" : "Змін немає";
       setSyncStatus(statusMsg, changed ? "fresh" : "neutral");
-      if (manual) showToast(changed ? "Графік оновлено" : "Змін у графіку немає");
+      if (manual) window.RunaUI.showToast(changed ? "Графік оновлено" : "Змін у графіку немає");
     } catch {
       setSyncStatus("Помилка мережі", "error");
       if (manual) {
-        showToast(state.records.size > 0
+        window.RunaUI.showToast(state.records.size > 0
           ? "Офлайн · показані збережені дані"
           : "Помилка мережі");
       }
@@ -1785,7 +1772,7 @@
 
   function refreshSchedule(manual = true) {
     if (state.refreshInProgress) return;
-    if (manual) showToast("Оновлення графіка...");
+    if (manual) window.RunaUI.showToast("Оновлення графіка...");
     try {
       window.RunaNative?.refreshStatus?.();
     } catch {

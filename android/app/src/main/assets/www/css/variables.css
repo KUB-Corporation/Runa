@@ -23,8 +23,6 @@
 
   /* Brand gold/bronze tokens sampled directly from logo.png */
   --accent: #DDA35A;
-  --accent-bright: #F9D185;
-  --accent-deep: #BD6E27;
   --accent-soft: rgba(221, 163, 90, 0.13);
   --accent-border: rgba(221, 163, 90, 0.34);
   --focus: #F9D185;
@@ -81,7 +79,7 @@
   --radius-xl: 22px;
 
   --font-display: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --font-body: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-body: var(--font-display);
 
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);

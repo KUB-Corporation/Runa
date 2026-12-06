@@ -1,21 +1,8 @@
 (() => {
-  const toast = document.getElementById("toast");
   const forceSyncBtn = document.getElementById("forceSyncBtn");
   const testNotifyBtn = document.getElementById("testNotifyBtn");
   const diagLastSync = document.getElementById("diagLastSync");
   const diagVersion = document.getElementById("diagVersion");
-  let toastTimer = 0;
-
-  function showToast(message) {
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add("show");
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      toast.classList.remove("show");
-    }, 2300);
-  }
-
   if (diagVersion) {
     diagVersion.textContent = window.RUNA_CONFIG?.APP_VERSION || "1.1.0";
   }
@@ -83,7 +70,7 @@
       } catch {
         // Ignore native bridge errors.
       }
-      showToast(enabled ? cfg.onMessage : cfg.offMessage);
+      window.RunaUI.showToast(enabled ? cfg.onMessage : cfg.offMessage);
     });
   }
 
@@ -107,7 +94,7 @@
       try {
         if (typeof window.RunaNative?.sendTestNotification === "function") {
           window.RunaNative.sendTestNotification();
-          showToast("Тестове сповіщення надіслано");
+          window.RunaUI.showToast("Тестове сповіщення надіслано");
           return;
         }
         if (typeof window.Notification === "function") {
@@ -120,14 +107,14 @@
               body: "Система сповіщень працює коректно.",
               icon: "icon/logo.png"
             });
-            showToast("Тестове сповіщення надіслано");
+            window.RunaUI.showToast("Тестове сповіщення надіслано");
             return;
           }
         }
       } catch {
         // Fall back to toast below.
       }
-      showToast("Тестове сповіщення: система готова");
+      window.RunaUI.showToast("Тестове сповіщення: система готова");
     });
   }
 
