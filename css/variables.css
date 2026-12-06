@@ -3,10 +3,14 @@
 
   /* Core surfaces anchored to logo.png obsidian (#0F0F11) */
   --bg-base: #0F0F11;
-  --bg-surface: #161619;
-  --bg-surface-2: #1D1D22;
-  --bg-surface-hover: #232329;
+  --bg-surface: rgba(22, 22, 26, 0.72);
+  --bg-surface-2: rgba(32, 32, 38, 0.78);
+  --bg-surface-hover: rgba(42, 42, 50, 0.82);
   --bg-surface-active: rgba(221, 163, 90, 0.12);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+  --ambient-top: rgba(221, 163, 90, 0.14);
+  --ambient-bottom: rgba(189, 110, 39, 0.08);
 
   /* Typography */
   --text-main: #EAE6DF;
@@ -84,3 +88,7 @@
   --dur-fast: 150ms;
   --dur-normal: 240ms;
 }
+
+body.state-on { --ambient-top: rgba(88, 180, 120, 0.16); }
+body.state-off { --ambient-top: rgba(217, 95, 82, 0.17); }
+body.state-possible { --ambient-top: rgba(221, 163, 90, 0.16); }
