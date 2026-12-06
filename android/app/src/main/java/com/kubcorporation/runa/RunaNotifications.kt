@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -154,11 +156,19 @@ object RunaNotifications {
     ensureChannels(context)
 
     val statusJson = RunaPrefs.scheduleJson(context)
-    val live = RunaTimelineModel.computeLiveState(statusJson, queue)
+    val nowMs = System.currentTimeMillis()
+    val live = RunaTimelineModel.computeLiveState(statusJson, queue, nowMs)
     val timeline = RunaTimelineRenderer.render(context, statusJson, queue, heightDp = 16)
 
     val compactStatus = buildCompactText(live)
     val expandedPrimary = buildExpandedPrimary(live)
+    val compactFormat = buildCompactCountdownFormat(live)
+    val expandedFormat = buildExpandedCountdownFormat(live)
+    val countdownBase = if (compactFormat != null && live.nextChangeEpochMs != null) {
+      SystemClock.elapsedRealtime() + maxOf(0L, live.nextChangeEpochMs - nowMs)
+    } else {
+      null
+    }
     val updatedClock = formatUpdatedClock(live.updatedAt)
     val upcoming = buildExpandedUpcoming(statusJson, queue, updatedClock)
     val windowText = if (live.hasSchedule) {
@@ -168,12 +178,21 @@ object RunaNotifications {
     }
     val dotRes = statusDotDrawable(live.status)
 
-    val compact = buildCompactViews(context, compactStatus, dotRes, timeline)
+    val compact = buildCompactViews(
+      context = context,
+      statusLine = compactStatus,
+      countdownBase = countdownBase,
+      countdownFormat = compactFormat,
+      dotRes = dotRes,
+      timeline = timeline
+    )
     val expanded = buildExpandedViews(
       context = context,
       queueLabel = "Черга $queue",
       windowText = windowText,
       primaryText = expandedPrimary,
+      countdownBase = countdownBase,
+      countdownFormat = expandedFormat,
       upcomingText = upcoming,
       dotRes = dotRes,
       timeline = timeline
@@ -199,12 +218,24 @@ object RunaNotifications {
   private fun buildCompactViews(
     context: Context,
     statusLine: String,
+    countdownBase: Long?,
+    countdownFormat: String?,
     dotRes: Int,
     timeline: Bitmap?
   ): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.notification_runa_compact)
     views.setImageViewResource(R.id.notification_compact_dot, dotRes)
-    views.setTextViewText(R.id.notification_compact_status, statusLine)
+    if (countdownBase != null && countdownFormat != null) {
+      views.setViewVisibility(R.id.notification_compact_status, View.GONE)
+      views.setViewVisibility(R.id.notification_compact_countdown, View.VISIBLE)
+      views.setChronometerCountDown(R.id.notification_compact_countdown, true)
+      views.setChronometer(R.id.notification_compact_countdown, countdownBase, countdownFormat, true)
+    } else {
+      views.setChronometer(R.id.notification_compact_countdown, SystemClock.elapsedRealtime(), null, false)
+      views.setViewVisibility(R.id.notification_compact_countdown, View.GONE)
+      views.setViewVisibility(R.id.notification_compact_status, View.VISIBLE)
+      views.setTextViewText(R.id.notification_compact_status, statusLine)
+    }
     if (timeline != null) {
       views.setImageViewBitmap(R.id.notification_compact_timeline, timeline)
     }
@@ -216,6 +247,8 @@ object RunaNotifications {
     queueLabel: String,
     windowText: String,
     primaryText: String,
+    countdownBase: Long?,
+    countdownFormat: String?,
     upcomingText: String,
     dotRes: Int,
     timeline: Bitmap?
@@ -224,7 +257,17 @@ object RunaNotifications {
     views.setImageViewResource(R.id.notification_expanded_dot, dotRes)
     views.setTextViewText(R.id.notification_expanded_queue, queueLabel)
     views.setTextViewText(R.id.notification_expanded_window, windowText)
-    views.setTextViewText(R.id.notification_expanded_status, primaryText)
+    if (countdownBase != null && countdownFormat != null) {
+      views.setViewVisibility(R.id.notification_expanded_status, View.GONE)
+      views.setViewVisibility(R.id.notification_expanded_countdown, View.VISIBLE)
+      views.setChronometerCountDown(R.id.notification_expanded_countdown, true)
+      views.setChronometer(R.id.notification_expanded_countdown, countdownBase, countdownFormat, true)
+    } else {
+      views.setChronometer(R.id.notification_expanded_countdown, SystemClock.elapsedRealtime(), null, false)
+      views.setViewVisibility(R.id.notification_expanded_countdown, View.GONE)
+      views.setViewVisibility(R.id.notification_expanded_status, View.VISIBLE)
+      views.setTextViewText(R.id.notification_expanded_status, primaryText)
+    }
     views.setTextViewText(R.id.notification_expanded_upcoming, upcomingText)
     if (timeline != null) {
       views.setImageViewBitmap(R.id.notification_expanded_timeline, timeline)
@@ -232,30 +275,50 @@ object RunaNotifications {
     return views
   }
 
-  private fun buildCompactText(live: RunaTimelineModel.LiveState): String {
-    if (!live.hasSchedule) return "Графік на сьогодні відсутній"
-    val rem = live.remainingMinutes?.let { formatRemaining(it) }
+  private fun countdownActionPrefix(live: RunaTimelineModel.LiveState): String {
     return when (live.status) {
       RunaTimelineModel.SlotStatus.ON ->
-        if (rem != null) "Світло є ще $rem" else "Світло є до 24:00"
-      RunaTimelineModel.SlotStatus.OFF ->
-        if (rem != null) "Світла нема ще $rem" else "Світла нема до 24:00"
-      RunaTimelineModel.SlotStatus.POSSIBLE ->
-        if (rem != null) "Можливе відкл. ще $rem" else "Можливе відкл. до 24:00"
+        if (live.nextChangeStatus == RunaTimelineModel.SlotStatus.POSSIBLE) {
+          "Можливе вимкнення"
+        } else {
+          "Вимкнення"
+        }
+      RunaTimelineModel.SlotStatus.OFF -> "Увімкнення"
+      RunaTimelineModel.SlotStatus.POSSIBLE -> "Можливе ввімкнення"
+      RunaTimelineModel.SlotStatus.UNKNOWN -> ""
+    }
+  }
+
+  private fun buildCompactCountdownFormat(live: RunaTimelineModel.LiveState): String? {
+    if (!live.hasSchedule || live.status == RunaTimelineModel.SlotStatus.UNKNOWN || live.nextChangeEpochMs == null) {
+      return null
+    }
+    val prefix = countdownActionPrefix(live).replace("%", "%%")
+    return "$prefix через %s"
+  }
+
+  private fun buildExpandedCountdownFormat(live: RunaTimelineModel.LiveState): String? {
+    val compactFormat = buildCompactCountdownFormat(live) ?: return null
+    val nextLabel = live.nextChangeLabel?.takeIf { it.isNotBlank() }?.replace("%", "%%") ?: return compactFormat
+    return "$compactFormat · о $nextLabel"
+  }
+
+  private fun buildCompactText(live: RunaTimelineModel.LiveState): String {
+    if (!live.hasSchedule) return "Графік на сьогодні відсутній"
+    val next = live.nextChangeLabel
+    if (next != null) {
+      return "${countdownActionPrefix(live)} о $next"
+    }
+    return when (live.status) {
+      RunaTimelineModel.SlotStatus.ON -> "Світло є до 24:00"
+      RunaTimelineModel.SlotStatus.OFF -> "Світла нема до 24:00"
+      RunaTimelineModel.SlotStatus.POSSIBLE -> "Можливе відкл. до 24:00"
       RunaTimelineModel.SlotStatus.UNKNOWN -> "Графік на сьогодні відсутній"
     }
   }
 
   private fun buildExpandedPrimary(live: RunaTimelineModel.LiveState): String {
-    val base = buildCompactText(live)
-    if (!live.hasSchedule) return base
-    val next = live.nextChangeLabel ?: return base
-    val action = when (live.nextChangeIsOff) {
-      true -> "вимкнення о $next"
-      false -> "увімкнення о $next"
-      null -> "до $next"
-    }
-    return "$base · $action"
+    return buildCompactText(live)
   }
 
   private fun buildExpandedUpcoming(json: String?, queue: String, updatedClock: String): String {
@@ -286,17 +349,6 @@ object RunaNotifications {
       return "Далі: ${upcoming.joinToString(" · ")}"
     }
     return if (updatedClock.isNotBlank()) "До кінця доби · оновл. $updatedClock" else "Актуально до кінця доби"
-  }
-
-  private fun formatRemaining(minutes: Int): String {
-    val safe = maxOf(1, minutes)
-    val h = safe / 60
-    val m = safe % 60
-    return when {
-      h > 0 && m > 0 -> "$h год $m хв"
-      h > 0 -> "$h год"
-      else -> "$m хв"
-    }
   }
 
   private fun formatWindow(startMin: Int, endMin: Int): String =

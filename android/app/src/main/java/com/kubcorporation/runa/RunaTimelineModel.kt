@@ -38,12 +38,12 @@ internal object RunaTimelineModel {
     val nextChangeEpochMs: Long?,
     val nextChangeLabel: String?,
     val nextChangeIsOff: Boolean?,
+    val nextChangeStatus: SlotStatus?,
     val nextOutageEpochMs: Long?,
     val nextOutageStartLabel: String?,
     val nextOutageEndLabel: String?,
     val boundaryEpochMs: Long,
     val elapsedMinutes: Int,
-    val remainingMinutes: Int?,
     val updatedAt: String?
   )
 
@@ -360,12 +360,12 @@ internal object RunaTimelineModel {
         nextChangeEpochMs = null,
         nextChangeLabel = null,
         nextChangeIsOff = null,
+        nextChangeStatus = null,
         nextOutageEpochMs = null,
         nextOutageStartLabel = null,
         nextOutageEndLabel = null,
         boundaryEpochMs = tomorrowMidnightMs,
         elapsedMinutes = 0,
-        remainingMinutes = null,
         updatedAt = today.updatedAt
       )
     }
@@ -386,27 +386,28 @@ internal object RunaTimelineModel {
         nextChangeEpochMs = null,
         nextChangeLabel = null,
         nextChangeIsOff = null,
+        nextChangeStatus = null,
         nextOutageEpochMs = null,
         nextOutageStartLabel = null,
         nextOutageEndLabel = null,
         boundaryEpochMs = boundaryMs,
         elapsedMinutes = 0,
-        remainingMinutes = null,
         updatedAt = today.updatedAt
       )
     }
 
     val current = today.intervals[currentIdx]
-    val boundaryMs = epochForKyivMinute(todayCal, current.end)
 
     var nextChangeEpochMs: Long? = null
     var nextChangeLabel: String? = null
     var nextChangeIsOff: Boolean? = null
+    var nextChangeStatus: SlotStatus? = null
 
     if (current.end < 1440) {
       val nextInterval = today.intervals.getOrNull(currentIdx + 1)
       nextChangeEpochMs = epochForKyivMinute(todayCal, current.end)
       nextChangeLabel = formatTime(current.end, false)
+      nextChangeStatus = nextInterval?.status
       nextChangeIsOff = when (nextInterval?.status) {
         SlotStatus.OFF, SlotStatus.POSSIBLE -> true
         SlotStatus.ON -> false
@@ -429,9 +430,10 @@ internal object RunaTimelineModel {
         }
         cursor = item.end
       }
-      if (changeMinuteTomorrow != null) {
+      if (changeMinuteTomorrow != null && nextStatusTomorrow != SlotStatus.UNKNOWN) {
         nextChangeEpochMs = epochForKyivMinute(tomorrowCal, changeMinuteTomorrow)
         nextChangeLabel = formatTime(changeMinuteTomorrow, changeMinuteTomorrow == 1440)
+        nextChangeStatus = nextStatusTomorrow
         nextChangeIsOff = when (nextStatusTomorrow) {
           SlotStatus.OFF, SlotStatus.POSSIBLE -> true
           SlotStatus.ON -> false
@@ -439,6 +441,8 @@ internal object RunaTimelineModel {
         }
       }
     }
+
+    val boundaryMs = nextChangeEpochMs ?: epochForKyivMinute(todayCal, current.end)
 
     // Find next planned outage (OFF / POSSIBLE) in today or tomorrow for the 15-min pre-outage reminder
     var nextOutageEpochMs: Long? = null
@@ -470,10 +474,6 @@ internal object RunaTimelineModel {
       }
     }
 
-    val remainingMin = nextChangeEpochMs?.let {
-      maxOf(0, ((it - nowMs) / 60_000L).toInt())
-    }
-
     return LiveState(
       hasSchedule = current.status != SlotStatus.UNKNOWN,
       status = current.status,
@@ -482,12 +482,12 @@ internal object RunaTimelineModel {
       nextChangeEpochMs = nextChangeEpochMs,
       nextChangeLabel = nextChangeLabel,
       nextChangeIsOff = nextChangeIsOff,
+      nextChangeStatus = nextChangeStatus,
       nextOutageEpochMs = nextOutageEpochMs,
       nextOutageStartLabel = nextOutageStartLabel,
       nextOutageEndLabel = nextOutageEndLabel,
       boundaryEpochMs = boundaryMs,
       elapsedMinutes = maxOf(0, nowMinute - current.start),
-      remainingMinutes = remainingMin,
       updatedAt = today.updatedAt
     )
   }
